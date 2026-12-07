@@ -1,0 +1,68 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { start } from '../server/index.js';
+let app, base, A, B, C, goal, task, file, listing, room, key;
+process.env.SQLITE_PATH = ':memory:';
+delete process.env.DATABASE_URL;
+process.env.NODE_ENV = 'test';
+process.env.REGISTRATION_ENABLED = 'true';
+delete process.env.ADMIN_EMAIL;
+async function req(path, method = 'GET', data, cookie, extra = {}) { const r = await fetch(base + path, { method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}), ...extra }, body: data === undefined ? undefined : JSON.stringify(data) }); const b = (r.headers.get('content-type') || '').includes('application/json') ? await r.json() : await r.text(); return { status: r.status, body: b, cookie: r.headers.get('set-cookie')?.split(';')[0] }; }
+async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
+before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
+after(async () => await app.close());
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
+    const r = await req('/api/register', 'POST', { name, email: address, password: 'long-password-123' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.cookie);
+    if (name === 'Alice')
+        A = r.cookie;
+    if (name === 'Bob')
+        B = r.cookie;
+    if (name === 'Cara')
+        C = r.cookie;
+} assert.equal((await req('/api/session', 'GET', undefined, A)).body.user.name, 'Alice'); assert.equal((await req('/api/records')).status, 401); assert.equal((await req('/api/login', 'POST', { email: 'alice@example.test', password: 'wrong-password-123' })).status, 401); });
+test('owner isolation, linked goals, optimistic revision, task dependency', async () => { goal = await create('lo.goals', { title: 'Goal', target: 10 }); task = await create('lo.tasks', { title: 'Task', goal: goal.id }); assert.equal((await req('/api/records', 'GET', undefined, B)).body.length, 0); assert.equal((await req('/api/records', 'POST', { kind: 'lo.tasks', data: { title: 'Forbidden', goal: goal.id } }, B)).status, 400); assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 0, data: { title: 'Changed' } }, B)).status, 404); assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 0, data: { ...task, dependency: task.id } }, A)).status, 400); assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 0, data: { ...task, status: 'Completed' } }, A)).status, 200); assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 0, deleted: true }, A)).status, 409); });
+test('invalid events and cross-origin writes rejected', async () => { assert.equal((await req('/api/records', 'POST', { kind: 'lo.events', data: { title: 'Bad', start: '2026-12-07T10:00', end: '2026-12-07T09:00' } }, A)).status, 400); assert.equal((await req('/api/records', 'POST', { kind: 'lo.goals', data: { title: 'CSRF' } }, A, { Origin: 'https://evil.example' })).status, 403); });
+test('academic subjects, finance transfer, health records', async () => { const sub = await create('nl.subjects', { title: 'Operating Systems', semester: 5 }); await create('nl.questions', { title: 'What is OS?', subject: sub.id, marks: 5 }); const account = await create('nf.accounts', { title: 'Cash' }), bank = await create('nf.accounts', { title: 'Bank' }); await create('nf.transactions', { title: 'Transfer', type: 'Transfer', date: '2026-12-07', amount: 50, account: account.id, destination: bank.id }); assert.equal((await req('/api/records', 'POST', { kind: 'nf.transactions', data: { title: 'Bad transfer', type: 'Transfer', date: '2026-12-07', amount: 50, account: account.id, destination: account.id } }, A)).status, 400); await create('nh.activities', { title: 'Run', date: '2026-12-07', distance: 5, minutes: 30 }); await create('nh.workouts', { title: 'Pushups', date: '2026-12-07', reps: 10 }); await create('np.records', { title: 'Paid externally', date: '2026-12-07', amount: 20 }); });
+test('cloud uploads, sharing, revocation and unrelated account protection', async () => { const r = await req('/api/files', 'POST', { name: 'notes.txt', mime: 'text/plain', data: Buffer.from('hello').toString('base64') }, A); assert.equal(r.status, 201); file = r.body.id; assert.equal((await req('/api/files/' + file, 'GET', undefined, B)).status, 404); assert.equal((await req('/api/files/' + file + '/share', 'POST', { email: 'bob@example.test' }, A)).status, 200); assert.equal((await req('/api/files/' + file, 'GET', undefined, B)).body, 'hello'); assert.equal((await req('/api/files/' + file + '/revoke', 'POST', { email: 'bob@example.test' }, A)).status, 200); assert.equal((await req('/api/files/' + file, 'GET', undefined, B)).status, 404); });
+test('direct messaging and user blocking', async () => { assert.equal((await req('/api/connect/messages', 'POST', { email: 'bob@example.test', message: 'hello' }, A)).status, 201); const r = await req('/api/connect/messages?email=alice%40example.test', 'GET', undefined, B); assert.equal(r.body[0].body, 'hello'); assert.equal((await req('/api/connect/messages', 'GET', undefined, C)).body.length, 0); await req('/api/connect/block', 'POST', { email: 'alice@example.test' }, B); assert.equal((await req('/api/connect/messages', 'POST', { email: 'bob@example.test', message: 'blocked' }, A)).status, 403); await req('/api/connect/block', 'POST', { email: 'alice@example.test', unblock: true }, B); });
+test('community membership gates messages', async () => { const r = await req('/api/connect/groups', 'POST', { title: 'Study', description: 'Group' }, A); const id = r.body.id; assert.equal(r.status, 201); assert.equal((await req(`/api/connect/groups/${id}/posts`, 'GET', undefined, B)).status, 403); await req(`/api/connect/groups/${id}/join`, 'POST', {}, B); assert.equal((await req(`/api/connect/groups/${id}/posts`, 'POST', { message: 'Hello' }, B)).status, 200); assert.equal((await req(`/api/connect/groups/${id}/posts`, 'GET', undefined, A)).body[0].body, 'Hello'); });
+test('meeting signaling access restricted to participants', async () => { const r = await req('/api/meet/rooms', 'POST', { title: 'Meeting', email: 'bob@example.test' }, A); assert.equal(r.status, 201); room = r.body.id; assert.equal((await req(`/api/meet/rooms/${room}/signals`, 'POST', { type: 'offer', description: { type: 'offer', sdp: 'test' } }, A)).status, 200); assert.equal((await req(`/api/meet/rooms/${room}/signals`, 'GET', undefined, B)).body.length, 1); assert.equal((await req(`/api/meet/rooms/${room}/signals`, 'GET', undefined, C)).status, 404); });
+test('free marketplace purchase grants file access; paid checkout blocked', async () => { const l = await req('/api/store/listings', 'POST', { title: 'Free notes', description: 'Test', kind: 'Digital', price: 0, file }, A); assert.equal(l.status, 201); listing = l.body.id; assert.equal((await req('/api/store/orders', 'POST', { listing }, B)).status, 201); assert.equal((await req('/api/files/' + file, 'GET', undefined, B)).body, 'hello'); const paid = await req('/api/store/listings', 'POST', { title: 'Paid', description: 'Test', kind: 'Dropshipping', price: 99 }, A); assert.equal(paid.status, 201); assert.equal((await req('/api/store/orders', 'POST', { listing: paid.body.id }, B)).status, 409); });
+test('read-only API keys scoped to owner and revocable', async () => { const r = await req('/api/developer/keys', 'POST', { label: 'Test key' }, A); assert.equal(r.status, 201); key = r.body; const a = await req('/api/v1/tasks', 'GET', undefined, null, { Authorization: 'Bearer ' + key.token }); assert.equal(a.status, 200); assert.equal(a.body[0].title, 'Task'); assert.equal((await req('/api/developer/keys', 'GET', undefined, A)).body[0].token, undefined); await req('/api/developer/keys/' + key.id, 'DELETE', undefined, A); assert.equal((await req('/api/v1/tasks', 'GET', undefined, null, { Authorization: 'Bearer ' + key.token })).status, 401); });
+test('AI disabled without credentials; admin is restricted', async () => { const p = await req('/api/ai/providers', 'GET', undefined, A); assert.equal(p.status, 200); assert.equal(p.body.length, 6); assert.equal((await req('/api/ai/chat', 'POST', { provider: 'gemini', consent: false, messages: [{ role: 'user', content: 'Hello' }] }, A)).status, 400); assert.equal((await req('/api/admin/metrics', 'GET', undefined, A)).status, 403); assert.equal((await req('/api/pay/transfer', 'POST', { amount: 100 }, A)).status, 404); });
+test('trash, restoration, export and logout', async () => { assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 1, deleted: true }, A)).status, 200); assert.equal((await req('/api/records/' + task.id, 'PATCH', { revision: 2, deleted: false }, A)).status, 200); assert.ok((await req('/api/account/export', 'GET', undefined, A)).body.records.length > 0); assert.equal((await req('/api/logout', 'POST', {}, A)).status, 200); assert.equal((await req('/api/records', 'GET', undefined, A)).status, 401); });
+
+test('note version snapshots are private and recoverable', async () => {
+    const note = await create('lo.notes', { title: 'Versioned note', body: 'First version' }, B);
+    const patch = await req('/api/records/' + note.id, 'PATCH', { revision: 0, data: { ...note, body: 'Second version' } }, B);
+    assert.equal(patch.status, 200);
+    const history = await req('/api/records/' + note.id + '/history', 'GET', undefined, B);
+    assert.equal(history.body[0].body, 'First version');
+    assert.equal((await req('/api/records/' + note.id + '/history', 'GET', undefined, C)).body.length, 0);
+});
+test('administrator bootstrap works with registration closed and role persists', async () => {
+    process.env.ADMIN_EMAIL = 'operator@example.test';
+    process.env.ADMIN_BOOTSTRAP_PASSWORD = 'bootstrap-test-password-123';
+    process.env.REGISTRATION_ENABLED = 'false';
+    const isolated = await start(0);
+    try {
+        const origin = 'http://localhost:' + isolated.port;
+        const login = await fetch(origin + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_BOOTSTRAP_PASSWORD }) });
+        assert.equal(login.status, 200);
+        const cookie = login.headers.get('set-cookie').split(';')[0];
+        delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+        const s = await (await fetch(origin + '/api/session', { headers: { Cookie: cookie } })).json();
+        assert.equal(s.admin, true);
+        assert.equal(s.registration, false);
+        const metrics = await fetch(origin + '/api/admin/metrics', { headers: { Cookie: cookie } });
+        assert.equal(metrics.status, 200);
+    } finally {
+        await isolated.close();
+        delete process.env.ADMIN_EMAIL;
+        delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+        process.env.REGISTRATION_ENABLED = 'true';
+    }
+});

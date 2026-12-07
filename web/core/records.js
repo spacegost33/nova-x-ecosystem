@@ -1,0 +1,47 @@
+import { el, box, row, card, btn, muted, modal, toast, empty, pill, progress, today, download, money, link } from './ui.js';
+export function recordEditor(ctx, kind, existing = null, preset = {}) {
+    const schema = ctx.schemas[kind], controls = {};
+    const fields = Object.entries(schema.fields).map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? today() : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
+        const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id).map(x => [x.id, x.title]))];
+        if (f.type === 'ref' && v && !opts.some(x => x[0] === v))
+            opts.push([v, 'Previously linked (unavailable)']);
+        n = el('select', { required: !!f.required }, opts.map(x => el('option', { value: x[0] }, x[1])));
+        n.value = v;
+    }
+    else if (f.type === 'textarea')
+        n = el('textarea', { required: !!f.required, maxlength: f.max ?? 30000 }, v);
+    else
+        n = el('input', { type: f.type, value: f.type === 'checkbox' ? 'on' : v, checked: f.type === 'checkbox' ? v : undefined, required: !!f.required, min: f.type === 'number' ? f.min ?? 0 : undefined, max: f.type === 'number' ? f.max ?? 1e9 : undefined, step: f.type === 'number' ? f.integer ? '1' : 'any' : undefined, maxlength: f.type === 'text' ? f.max ?? 300 : undefined }); controls[key] = n; return el('label', { class: `field ${f.type === 'textarea' ? 'wide' : ''} ${f.type === 'checkbox' ? 'check-field' : ''}` }, el('span', {}, f.label), n); });
+    const form = el('form', {}, el('div', { class: 'form-grid' }, fields), el('button', { type: 'submit', class: 'btn primary' }, existing ? 'Save changes' : 'Create'));
+    const dialog = modal(`${existing ? 'Edit' : 'New'} · ${schema.label}`, form);
+    form.addEventListener('submit', async (e) => { e.preventDefault(); const save = form.querySelector('button'); save.disabled = true; try {
+        const data = Object.fromEntries(Object.entries(controls).map(([k, n]) => [k, schema.fields[k].type === 'checkbox' ? n.checked : schema.fields[k].type === 'number' ? Number(n.value) : n.value]));
+        if (existing)
+            await ctx.update(existing, data);
+        else
+            await ctx.create(kind, data);
+        dialog.close();
+        toast('Saved');
+        await ctx.refresh();
+    }
+    catch (err) {
+        toast(err.message, true);
+    }
+    finally {
+        save.disabled = false;
+    } });
+    return dialog;
+}
+export function info(ctx, kind, r) { const schema = ctx.schemas[kind]; return Object.entries(schema.fields).filter(([k]) => k !== 'title' && r[k] !== '' && r[k] !== false && r[k] !== 0).slice(0, 9).map(([k, f]) => { let v = r[k]; if (f.type === 'ref') {
+    v = f.ref === 'cloud.files' ? ctx.files.find(x => x.id === v)?.name : ctx.records.find(x => x.id === v)?.title;
+    v = v || 'Unavailable';
+} if (f.type === 'checkbox')
+    v = 'Yes'; if (f.type === 'url')
+    return link(f.label, r[k]); if (f.type === 'textarea')
+    return el('p', { class: 'pre' }, `${f.label}: ${String(v).slice(0, 600)}`); return pill(`${f.label}: ${v}`); }); }
+export function recordList(ctx, kind, opts = {}) { const schema = ctx.schemas[kind], query = el('input', { placeholder: 'Search records…', class: 'search', 'aria-label': 'Search records' }), list = box(), order = el('select', { 'aria-label': 'Sort' }, el('option', { value: 'new' }, 'Recently updated'), el('option', { value: 'title' }, 'Title A–Z'), el('option', { value: 'old' }, 'Oldest first')); function paint() { const q = query.value.toLowerCase(); let data = ctx.get(kind).filter(x => (!opts.filter || opts.filter(x)) && JSON.stringify(x).toLowerCase().includes(q)); if (order.value === 'title')
+    data.sort((a, b) => a.title.localeCompare(b.title)); if (order.value === 'old')
+    data.reverse(); list.replaceChildren(...(data.length ? data.map(r => el('article', { class: 'record' }, el('div', { class: 'row between' }, el('div', { class: 'record-title' }, r.title), row(...(opts.actions?.(r) || []), btn('Edit', () => recordEditor(ctx, kind, r), 'small'), btn('Trash', async () => { if (confirm('Move to trash?')) {
+    await ctx.trash(r);
+    await ctx.refresh();
+} }, 'small danger'))), el('div', { class: 'row' }, info(ctx, kind, r)), opts.detail?.(r))) : [empty('No records yet. Create one to get started.')])); } query.oninput = order.onchange = paint; paint(); return card(el('div', { class: 'row between' }, el('h2', {}, schema.label), btn('+ New', () => recordEditor(ctx, kind, null, opts.preset), 'primary')), schema.description ? muted(schema.description) : null, row(query, el('div', { style: { maxWidth: '180px' } }, order), btn('Export JSON', () => download(kind + '.json', JSON.stringify(ctx.get(kind), null, 2)), 'small')), list); }

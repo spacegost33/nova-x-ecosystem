@@ -1,0 +1,15 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dayAdd, nextDate, scheduled, habitValue, streak, goalProgress, xp, rankQuestions, accountBalance, haversine, angle, questTarget } from '../web/core/domain.js';
+import { parseUpi } from '../web/products/pay/upi.js';
+test('month-end recurrence clamps correctly', () => assert.equal(nextDate('2026-01-31', 'Monthly'), '2026-02-28'));
+test('leap year and weekly recurrence', () => { assert.equal(dayAdd('2028-02-28', 1), '2028-02-29'); assert.equal(nextDate('2026-12-07', 'Weekly'), '2026-12-14'); });
+test('habit streak skips rest days', () => { const h = { id: 'h', frequency: 'Weekdays', target: 1, created: '2026-12-01' }; const logs = ['2026-12-03', '2026-12-04', '2026-12-07'].map(date => ({ habit: 'h', date, value: 1 })); assert.equal(streak(h, logs, '2026-12-07'), 3); assert.equal(scheduled(h, '2026-12-06'), false); });
+test('goal progress links tasks', () => assert.equal(goalProgress({ id: 'g', status: 'Active', current: 2, target: 100 }, [{ goal: 'g', status: 'Completed' }, { goal: 'g', status: 'Planned' }]), 50));
+test('XP does not double count habit check-ins on same day', () => assert.equal(xp([{ status: 'Completed' }], [{ habit: 'h', date: '2026-12-07', value: 1 }, { habit: 'h', date: '2026-12-07', value: 1 }], [{ id: 'h', target: 1 }], [{ status: 'Completed' }], [{ minutes: 25, mode: 'Focus' }, { minutes: 25, mode: 'Break' }]), 80));
+test('question frequency is per paper not per duplicate line', () => { const q = { subject: 's', title: 'Define OS?', occurrences: 0, marks: 5 }; const a = rankQuestions([q], [{ subject: 's', questions: 'Define OS?\nDefine OS?' }, { subject: 's', questions: 'Define OS' }]); assert.equal(a[0].occurrences, 2); assert.equal(a[0].score, 8.5); });
+test('account transfer balances', () => { const tx = [{ account: 'a', type: 'Income', amount: 100 }, { account: 'a', destination: 'b', type: 'Transfer', amount: 40 }, { account: 'b', type: 'Expense', amount: 10 }]; assert.equal(accountBalance({ id: 'a', opening: 0 }, tx), 60); assert.equal(accountBalance({ id: 'b', opening: 0 }, tx), 30); });
+test('GPS distance and angle', () => { assert.ok(Math.abs(haversine({ lat: 0, lon: 0 }, { lat: 0, lon: 1 }) - 111.195) < .01); assert.equal(angle({ x: 0, y: 1 }, { x: 0, y: 0 }, { x: 1, y: 0 }), 90); });
+test('quest progression requires successful recovered day', () => { const q = { id: 'x', target: 10, increment: 1, start: '2026-12-01' }; assert.equal(questTarget(q, [{ quest: 'x', date: '2026-12-01', target: 10, actual: 10, recovered: true }, { quest: 'x', date: '2026-12-02', target: 11, actual: 11, recovered: false }], '2026-12-03'), 11); });
+test('UPI parsing validates scheme, currency and amounts', () => { assert.deepEqual(parseUpi('upi://pay?pa=shop%40bank&pn=Shop&am=10.25&cu=INR'), { address: 'shop@bank', name: 'Shop', amount: 10.25, currency: 'INR' }); for (const v of ['https://example.com', 'upi://pay?pa=invalid', 'upi://pay?pa=a@b&am=-1', 'upi://pay?pa=a@b&cu=USD', 'upi://pay?pa=a@b&am=1e5'])
+    assert.throws(() => parseUpi(v)); });

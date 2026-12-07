@@ -1,0 +1,41 @@
+# NOVA-X · Ecosystem development alpha
+
+A clean-room, modular, web-first implementation of NOVA-X. Version `1.0.0-alpha.1` identifies this integrated source baseline, not a stable public release. Every product has its own frontend folder, and each has its own server-side schema or endpoint module. All products share one account and one origin. This source tree is a complete fresh repository, not an overlay for the old Expo/NestJS code.
+
+## Start here
+
+- [Deployment](docs/DEPLOYMENT.md): exact Render Blueprint settings, Neon connection, first account, rollback.
+- [Architecture](docs/ARCHITECTURE.md): product map, routes, database, feature ownership, editing conventions.
+- [Feature coverage](docs/FEATURE-COVERAGE.md): implemented functions, partial functions, integrations and deferred scope.
+- [Acceptance checklist](docs/ACCEPTANCE.md): deployment, product and security checks.
+
+## Stack
+
+- Node.js 22.16+ (22.x or 24.x LTS recommended; tested on 22.16.0).
+- Browser-native JavaScript ES modules, semantic HTML and responsive CSS. No frontend bundler required.
+- PostgreSQL via `pg` in production; Node's SQLite adapter for local development/tests only.
+- Same-origin HTTP JSON API, persistent hashed-cookie sessions, product-specific validation.
+- Installable PWA shell, SVG Orbit emblem and SVG favicon, Oxanium/Inter font stack. PWA PNG icons rendered from the vector mark for platform compatibility.
+- One product-adaptive sidebar; product switch changes the available module navigation.
+
+## Commands
+
+```sh
+npm install
+npm run build
+npm start
+```
+
+Local optional development: copy `.env.example` to `.env` and run `npm run dev`. Without `DATABASE_URL`, development uses `nova.sqlite` (never used in production). The local development site is `http://localhost:3000`. `npm run build` validates source syntax and relative imports. It does not bundle or transpile the web modules.
+
+```sh
+npm test
+```
+
+The built-in test runner exercises domain algorithms and live HTTP endpoints with isolated SQLite databases. A lightweight DOM construction test exercises all product screen factories; it is NOT a real browser test. The optional PostgreSQL smoke test requires `TEST_DATABASE_URL` targeting a disposable test database, never your live database.
+
+## Release status
+
+This is a broad working alpha, not completion of every item in the master roadmap. Real money, paid marketplace checkout, licensed payment integrations, proprietary AI training, native health APIs, continuous background GPS/steps, wearable swimming and reliable closed-app reminders are not enabled. External AI, WebRTC calls, foreground sensor/camera functions, production PostgreSQL and PWA installation require live verification. Course discovery is a curated starter library and source directory, not a full internet crawler. Supplier records and margin calculations work; supplier order dispatch and courier tracking are not integrated. Read the coverage matrix before public use.
+
+Production registration defaults to closed. Use a controlled test cohort and non-sensitive test data until security, privacy, moderation, load testing and service integrations are reviewed. No production credentials are included.

@@ -1,0 +1,103 @@
+import http from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDb } from './core/db.js';
+import { HttpError, assert, readJson } from './core/util.js';
+import { getUser, authRoutes, bootstrapAdmin } from './core/auth.js';
+import { recordsRoutes } from './core/records.js';
+import cloud from './products/cloud/routes.js';
+import connect from './products/connect/routes.js';
+import meet from './products/meet/routes.js';
+import store from './products/store/routes.js';
+import developer, { externalApi } from './products/developer/routes.js';
+import ai from './products/ai/routes.js';
+import account from './products/account/routes.js';
+import admin from './products/admin/routes.js';
+const root = fileURLToPath(new URL('../web/', import.meta.url));
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
+const rates = new Map();
+function rate(key, max, windowMs) { const time = Date.now(), r = rates.get(key); if (!r || r.until < time) {
+    rates.set(key, { count: 1, until: time + windowMs });
+    return;
+} assert(++r.count <= max, 'Too many requests, try later', 429); }
+const cleaner = setInterval(() => { for (const [k, r] of rates)
+    if (r.until < Date.now())
+        rates.delete(k); }, 60000);
+cleaner.unref();
+export async function start(port = Number(process.env.PORT || 3000)) {
+    const db = await openDb();
+    await bootstrapAdmin(db);
+    const server = http.createServer(async (req, res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Referrer-Policy', 'same-origin');
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+        res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+        const send = (data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); return true; };
+        try {
+            const url = new URL(req.url, 'http://local'), path = decodeURIComponent(url.pathname), method = req.method;
+            if (path === '/health') {
+                await db.query('SELECT 1');
+                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.1' });
+            }
+            if (path.startsWith('/api/')) {
+                const ip = process.env.RENDER === 'true' ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : req.socket.remoteAddress;
+                rate('ip:' + ip, 300, 60000);
+                if (!['GET', 'HEAD'].includes(method)) {
+                    const origin = req.headers.origin;
+                    if (origin) {
+                        const expected = process.env.APP_ORIGIN || `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${req.headers.host}`;
+                        assert(origin === expected, 'Cross-origin request rejected', 403);
+                    }
+                    assert(req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-site request rejected', 403);
+                }
+                if (['/api/login', '/api/register'].includes(path))
+                    rate('auth:' + ip, 15, 900000);
+                const user = await getUser(db, req), ctx = { db, req, res, path, method, url, user, send, body: () => readJson(req) };
+                if (await externalApi(ctx))
+                    return;
+                if (await authRoutes(ctx))
+                    return;
+                assert(user, 'Sign in required', 401);
+                if (path === '/api/ai/chat')
+                    rate('ai:' + user.id, 8, 60000);
+                for (const handler of [recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])
+                    if (await handler(ctx))
+                        return;
+                throw new HttpError(404, 'Endpoint not found');
+            }
+            assert(['GET', 'HEAD'].includes(method), 'Method not allowed', 405);
+            const target = resolve(root, '.' + (path === '/' ? '/index.html' : path));
+            assert(target.startsWith(root.endsWith(sep) ? root : root + sep), 'Invalid path', 404);
+            let file = target;
+            try {
+                assert((await stat(file)).isFile(), 'File not found', 404);
+            }
+            catch {
+                throw new HttpError(404, 'File not found');
+            }
+            ;
+            const bytes = await readFile(file);
+            res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control': path === '/sw.js' ? 'no-cache' : 'no-cache' });
+            res.end(method === 'HEAD' ? undefined : bytes);
+        }
+        catch (e) {
+            if (!res.headersSent)
+                send({ error: e.status ? e.message : 'Internal server error' }, e.status || 500);
+            else
+                res.end();
+            if (!e.status)
+                console.error('Request failed:', e.code || e.message);
+        }
+    });
+    server.requestTimeout = 60000;
+    await new Promise((r, j) => { server.once('error', j); server.listen(port, '0.0.0.0', r); });
+    return { server, db, port: server.address().port, close: async () => { await new Promise(r => server.close(r)); await db.close(); } };
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const app = await start();
+    console.log(`NOVA-X listening on ${app.port} (${app.db.dialect})`);
+    for (const sig of ['SIGTERM', 'SIGINT'])
+        process.once(sig, async () => { await app.close(); process.exit(0); });
+}

@@ -1,0 +1,181 @@
+
+> nova-x-ecosystem@1.0.0-alpha.1 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: month-end recurrence clamps correctly
+ok 1 - month-end recurrence clamps correctly
+  ---
+  duration_ms: 2.409612
+  type: 'test'
+  ...
+# Subtest: leap year and weekly recurrence
+ok 2 - leap year and weekly recurrence
+  ---
+  duration_ms: 0.172138
+  type: 'test'
+  ...
+# Subtest: habit streak skips rest days
+ok 3 - habit streak skips rest days
+  ---
+  duration_ms: 0.460933
+  type: 'test'
+  ...
+# Subtest: goal progress links tasks
+ok 4 - goal progress links tasks
+  ---
+  duration_ms: 0.227592
+  type: 'test'
+  ...
+# Subtest: XP does not double count habit check-ins on same day
+ok 5 - XP does not double count habit check-ins on same day
+  ---
+  duration_ms: 0.39279
+  type: 'test'
+  ...
+# Subtest: question frequency is per paper not per duplicate line
+ok 6 - question frequency is per paper not per duplicate line
+  ---
+  duration_ms: 1.908418
+  type: 'test'
+  ...
+# Subtest: account transfer balances
+ok 7 - account transfer balances
+  ---
+  duration_ms: 0.20671
+  type: 'test'
+  ...
+# Subtest: GPS distance and angle
+ok 8 - GPS distance and angle
+  ---
+  duration_ms: 0.305719
+  type: 'test'
+  ...
+# Subtest: quest progression requires successful recovered day
+ok 9 - quest progression requires successful recovered day
+  ---
+  duration_ms: 10.029223
+  type: 'test'
+  ...
+# Subtest: UPI parsing validates scheme, currency and amounts
+ok 10 - UPI parsing validates scheme, currency and amounts
+  ---
+  duration_ms: 2.187447
+  type: 'test'
+  ...
+# (node:4769) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: health and PWA static files
+ok 11 - health and PWA static files
+  ---
+  duration_ms: 61.649785
+  type: 'test'
+  ...
+# Subtest: register accounts and persist authenticated cookie
+ok 12 - register accounts and persist authenticated cookie
+  ---
+  duration_ms: 290.992827
+  type: 'test'
+  ...
+# Subtest: owner isolation, linked goals, optimistic revision, task dependency
+ok 13 - owner isolation, linked goals, optimistic revision, task dependency
+  ---
+  duration_ms: 19.139876
+  type: 'test'
+  ...
+# Subtest: invalid events and cross-origin writes rejected
+ok 14 - invalid events and cross-origin writes rejected
+  ---
+  duration_ms: 2.892467
+  type: 'test'
+  ...
+# Subtest: academic subjects, finance transfer, health records
+ok 15 - academic subjects, finance transfer, health records
+  ---
+  duration_ms: 18.611571
+  type: 'test'
+  ...
+# Subtest: cloud uploads, sharing, revocation and unrelated account protection
+ok 16 - cloud uploads, sharing, revocation and unrelated account protection
+  ---
+  duration_ms: 9.968302
+  type: 'test'
+  ...
+# Subtest: direct messaging and user blocking
+ok 17 - direct messaging and user blocking
+  ---
+  duration_ms: 7.835606
+  type: 'test'
+  ...
+# Subtest: community membership gates messages
+ok 18 - community membership gates messages
+  ---
+  duration_ms: 9.058745
+  type: 'test'
+  ...
+# Subtest: meeting signaling access restricted to participants
+ok 19 - meeting signaling access restricted to participants
+  ---
+  duration_ms: 7.8317
+  type: 'test'
+  ...
+# Subtest: free marketplace purchase grants file access; paid checkout blocked
+ok 20 - free marketplace purchase grants file access; paid checkout blocked
+  ---
+  duration_ms: 6.149492
+  type: 'test'
+  ...
+# Subtest: read-only API keys scoped to owner and revocable
+ok 21 - read-only API keys scoped to owner and revocable
+  ---
+  duration_ms: 5.678714
+  type: 'test'
+  ...
+# Subtest: AI disabled without credentials; admin is restricted
+ok 22 - AI disabled without credentials; admin is restricted
+  ---
+  duration_ms: 4.365201
+  type: 'test'
+  ...
+# Subtest: trash, restoration, export and logout
+ok 23 - trash, restoration, export and logout
+  ---
+  duration_ms: 10.487733
+  type: 'test'
+  ...
+# Subtest: note version snapshots are private and recoverable
+ok 24 - note version snapshots are private and recoverable
+  ---
+  duration_ms: 8.932325
+  type: 'test'
+  ...
+# Subtest: administrator bootstrap works with registration closed and role persists
+ok 25 - administrator bootstrap works with registration closed and role persists
+  ---
+  duration_ms: 121.475632
+  type: 'test'
+  ...
+# (node:4770) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: PostgreSQL adapter initializes schema and supports account/record HTTP round trip
+ok 26 - PostgreSQL adapter initializes schema and supports account/record HTTP round trip # SKIP
+  ---
+  duration_ms: 0.659
+  type: 'test'
+  ...
+# Constructed 83 product screens
+# Subtest: all registered product screens construct with empty records
+ok 27 - all registered product screens construct with empty records
+  ---
+  duration_ms: 64.903935
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 708.974879
