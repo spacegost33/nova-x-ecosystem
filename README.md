@@ -1,3 +1,7 @@
+# NOVA-X — Alpha.4 integrated life planning
+
+See [Alpha.4 update and deployment guide](docs/ALPHA-4-LIFE-PLANNING.md) for Chronos, Habit Circuit, Mission Core and Knowledge Vault retirement. Previous sections document earlier baselines.
+
 # NOVA-X — Alpha.3 Task Matrix refinement
 
 See [Alpha.3 update and deployment guide](docs/ALPHA-3-TASK-MATRIX.md). The Alpha.2 super-app and account instructions below remain applicable.

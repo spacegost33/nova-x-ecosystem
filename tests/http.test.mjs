@@ -113,3 +113,19 @@ test('Task Matrix: checklist persistence, date validation, prerequisites and tra
  list=(await req('/api/records','GET',undefined,B)).body;assert.equal(list.filter(x=>x.title==='Monthly review').length,2);
  const bad=await req('/api/records','POST',{kind:'lo.tasks',data:{title:'Bad',start:'2027-01-01',due:'2026-12-01'}},B);assert.equal(bad.status,400);
 });
+
+test('Alpha.4: holiday events, custom habit validation, owner-scoped atomic daily total, legacy note retention',async()=>{
+ const date=new Date(Date.now()-86400000).toISOString().slice(0,10);
+ const g=await create('lo.goals',{title:'Mission',progressMode:'Milestones',milestones:'- [x] First\n- [ ] Second'},B);
+ const h=await create('lo.habits',{title:'Reading',starts:date,target:20,unit:'pages',goal:g.id},B);
+ const invalid=await req('/api/records','POST',{kind:'lo.habits',data:{title:'Invalid',frequency:'Custom',days:'Monday'}},B);assert.equal(invalid.status,400);
+ const event=await create('lo.events',{title:'Personal holiday',start:date+'T00:00',end:date+'T00:00',holiday:true,allDay:true,goal:g.id},B);assert.equal(event.end,date+'T23:59');
+ const reminder=await create('lo.reminders',{title:'Remember',due:date+'T08:00',event:event.id},B);assert.equal(reminder.event,event.id);
+ const request=(value,cookie=B)=>req('/api/life/habit-checkin','POST',{habit:h.id,date,value},cookie);
+ assert.equal((await request(20,C)).status,404);
+ const first=await Promise.all([request(20),request(20)]);assert.ok(first.every(r=>r.status===200));
+ let rows=(await req('/api/records','GET',undefined,B)).body.filter(r=>r.kind==='lo.habitlogs'&&r.habit===h.id&&!r.deleted);assert.equal(rows.length,1);assert.equal(rows[0].value,20);
+ assert.equal((await request(7)).status,200);rows=(await req('/api/records','GET',undefined,B)).body.filter(r=>r.kind==='lo.habitlogs'&&r.habit===h.id&&!r.deleted);assert.equal(rows.length,1);assert.equal(rows[0].value,7);
+ assert.equal((await request(0)).status,200);
+ const note=await create('lo.notes',{title:'Preserved note',body:'Old data'},B);assert.ok((await req('/api/records','GET',undefined,B)).body.some(r=>r.id===note.id&&r.body==='Old data'));
+});

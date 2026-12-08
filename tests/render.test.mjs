@@ -54,3 +54,9 @@ test('Task Matrix renders populated legacy and completed checklists',async()=>{
  const strings=n=>[n.textContent,...n.children.flatMap(x=>x instanceof FakeNode?strings(x):[])];
  assert.ok(strings(dom).includes('Study for exam'));assert.ok(strings(dom).includes('Checklist · 1/2'));assert.ok(strings(dom).includes('Read chapter'));
 });
+test('Alpha.4 planning screens render saved data and retire notes from navigation',async()=>{
+ const {chronosPage,habitsPage,missionsPage}=await import('../web/products/life/life-planning.js');const n=await import('../web/core/navigation.js');const life=(await import('../web/products/life/index.js')).default;assert.ok(!life.sections.some(s=>s[0]==='notes'));assert.ok(!n.lifeTools.some(s=>s[0]==='notes'));
+ const day=(await import('../web/core/ui.js')).today();const data={'lo.habits':[{id:'h',title:'Read',frequency:'Daily',starts:day,target:20,unit:'pages',goal:'g'}],'lo.goals':[{id:'g',title:'Launch',status:'Active',due:day,target:100,current:20,progressMode:'Milestones',milestones:'- [x] Step one\n- [ ] Step two'}],'lo.tasks':[{id:'t',title:'Study',status:'Planned',goal:'g',due:day}],'lo.events':[{id:'e',title:'Holiday',start:day+'T00:00',end:day+'T23:59',holiday:true,allDay:true}]};
+ const c={user:{id:'user',name:'Test',timezone:'Asia/Kolkata'},get:k=>data[k]||[],records:[{id:'n',kind:'lo.notes',title:'Hidden note',deleted:false}],files:[],schemas,go(){},cleanup(){}};const strings=n=>[n.textContent,...n.children.flatMap(x=>x instanceof FakeNode?strings(x):[])];
+ assert.ok(strings(chronosPage(c)).includes('Holiday'));assert.ok(strings(habitsPage(c)).includes('Read'));assert.ok(strings(missionsPage(c)).includes('Step one'));assert.ok(!strings(n.activity(c)).includes('Hidden note'));
+});

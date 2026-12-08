@@ -39,7 +39,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
             const url = new URL(req.url, 'http://local'), path = decodeURIComponent(url.pathname), method = req.method;
             if (path === '/health') {
                 await db.query('SELECT 1');
-                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.3' });
+                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.4' });
             }
             if (path.startsWith('/api/')) {
                 const ip = process.env.RENDER === 'true' ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : req.socket.remoteAddress;

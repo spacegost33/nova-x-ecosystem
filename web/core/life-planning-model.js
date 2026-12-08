@@ -1,0 +1,35 @@
+import { dayAdd, habitValue, scheduled } from './domain.js';
+const diff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
+export const weekday=d=>new Date(d+'T12:00:00').getDay();
+export const dateLabel=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+export function monthShift(day,delta){const [y,m,d]=day.split('-').map(Number),n=new Date(y,m-1+delta,1,12),last=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(Math.min(d,last)).padStart(2,'0')}`;}
+export function weekStart(day,sunday=false){return dayAdd(day,-(sunday?weekday(day):(weekday(day)+6)%7));}
+export function occurrence(event,day){
+ const start=event.start?.slice(0,10),end=event.end?.slice(0,10)||start;if(!start||day<start)return null;
+ const span=Math.max(0,diff(end,start));let origin=start;
+ if(event.recurrence==='Daily')origin=day;
+ else if(event.recurrence==='Weekly')origin=dayAdd(start,Math.floor(diff(day,start)/7)*7);
+ else if(event.recurrence==='Monthly'){const [y,m]=day.split('-').map(Number),[sy,sm]=start.split('-').map(Number);let n=(y-sy)*12+m-sm;origin=monthShift(start,n);if(origin>day)origin=monthShift(start,n-1);}
+ if(day<origin||day>dayAdd(origin,span))return null;
+ return {start:origin+event.start.slice(10),end:dayAdd(origin,span)+(event.end||event.start).slice(10)};
+}
+const fixed={'01-26':'Republic Day','08-15':'Independence Day','10-02':'Gandhi Jayanti','12-25':'Christmas'};
+// Optional reference list, LPSC Bengaluru 2026. Not a universal school/employer calendar.
+// https://www.lpsc.gov.in/holidaysBangalore2026.html (dates may be revised).
+const bengaluru26={'01-14':'Makara Sankranti','03-19':'Ugadi','03-21':'Eid al-Fitr (provisional)','03-31':'Mahavir Jayanti','04-03':'Good Friday','05-01':'Buddha Purnima','05-27':'Eid al-Adha (provisional)','06-26':'Muharram (provisional)','08-26':'Milad-un-Nabi (provisional)','09-14':'Ganesh Chaturthi','10-20':'Vijayadashami','11-08':'Diwali','11-24':'Guru Nanak Jayanti'};
+export function holidayName(day,mode){if(mode==='None')return '';if(mode==='Bengaluru 2026'&&day.startsWith('2026-')&&bengaluru26[day.slice(5)])return bengaluru26[day.slice(5)];return fixed[day.slice(5)]||'';}
+export function agendaFor(get,day,mode='None'){
+ const entries=[];const add=(kind,record,time='',holiday=false)=>entries.push({kind,record,title:record.title,time,holiday});const holiday=holidayName(day,mode);if(holiday)add('Holiday',{title:holiday},'',true);
+ for(const e of get('lo.events')){const o=occurrence(e,day);if(o)add('Event',e,e.allDay?'':o.start.slice(0,10)===day?o.start.slice(11,16):'00:00',e.holiday);}
+ const sources=[['lo.tasks','Task','due'],['lo.goals','Goal','due'],['lo.plans','Plan','date'],['nl.subjects','Exam','exam'],['nh.training','Training','date'],['nm.schedule','Meeting','start'],['lo.reminders','Reminder','due']];
+ for(const [collection,kind,key] of sources)for(const r of get(collection)){if(r[key]?.slice(0,10)!==day)continue;if(collection==='lo.reminders'&&r.done)continue;add(kind,r,collection==='lo.plans'?r.start:collection==='nm.schedule'||collection==='lo.reminders'?r[key].slice(11,16):'');}
+ for(const h of get('lo.habits'))if(scheduled(h,day))add('Habit',h);
+ return entries.sort((a,b)=>Number(b.holiday)-Number(a.holiday)||(a.time||'').localeCompare(b.time||'')||a.title.localeCompare(b.title));
+}
+export function habitStats(h,logs,day){const dates=new Set(logs.filter(l=>l.habit===h.id&&l.date<=day).map(l=>l.date));let longest=0,run=0,last='';for(const d of [...dates].sort()){if(!scheduled({...h,paused:false,archived:false},d)||habitValue(logs,h,d)<h.target)continue;if(last){let gap=false;for(let x=dayAdd(last,1);x<d;x=dayAdd(x,1)){if(scheduled({...h,paused:false,archived:false},x)){gap=true;break;}}if(gap)run=0;}run++;longest=Math.max(longest,run);last=d;}const window=Array.from({length:28},(_,i)=>dayAdd(day,i-27));const expected=window.filter(d=>scheduled(h,d));return {longest,expected:expected.length,actual:expected.filter(d=>habitValue(logs,h,d)>=h.target).length,window};}
+const esc=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+const unesc=s=>s.replace(/\\([nN,;\\])/g,(_,c)=>/[nN]/.test(c)?'\n':c);
+const compact=s=>s.replace(/[-:]/g,'');
+export function exportEvents(events){return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//NOVA-X//Chronos//EN',...events.flatMap(e=>['BEGIN:VEVENT','UID:'+e.id+'@nova-x','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z/,'Z'),e.allDay?'DTSTART;VALUE=DATE:'+compact(e.start.slice(0,10)):'DTSTART:'+compact(e.start)+(e.start.length===16?'00':''),e.allDay?'DTEND;VALUE=DATE:'+compact(dayAdd(e.end.slice(0,10),1)):'DTEND:'+compact(e.end)+(e.end.length===16?'00':''),'SUMMARY:'+esc(e.title),'DESCRIPTION:'+esc(e.description),...(e.recurrence&&e.recurrence!=='None'?['RRULE:FREQ='+e.recurrence.toUpperCase()]:[]),'END:VEVENT']),'END:VCALENDAR',''].join('\r\n');}
+// Deliberately limited to local-time/all-day VEVENTs and simple recurrence. Reject unsupported rules instead of silently changing schedules.
+export function importEvents(text){if(text.length>250000||!text.includes('BEGIN:VCALENDAR'))throw Error('Choose an ICS file under 250 KB');const blocks=[...text.replace(/\r?\n[ \t]/g,'').matchAll(/BEGIN:VEVENT\r?\n([\s\S]*?)END:VEVENT/g)];if(!blocks.length||blocks.length>100)throw Error('Import 1–100 events per file');return blocks.map(([,body])=>{const fields={};for(const line of body.split(/\r?\n/)){const i=line.indexOf(':');if(i<0)continue;const k=line.slice(0,i);if(/^(EXDATE|RDATE|RECURRENCE-ID|DURATION)(;|$)/.test(k)||k.includes('TZID='))throw Error('Complex recurrence and timezone-specific ICS are not supported');fields[k]=line.slice(i+1);}const allDay=!!fields['DTSTART;VALUE=DATE'];const decode=v=>{if(!v||!/^\d{8}(T\d{6})?$/.test(v))throw Error('ICS must use local dates/times, not UTC or TZID');return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8)+(v.length>8?'T'+v.slice(9,11)+':'+v.slice(11,13)+':'+v.slice(13,15):'');};let start=decode(fields['DTSTART;VALUE=DATE']||fields.DTSTART),end=decode(fields['DTEND;VALUE=DATE']||fields.DTEND);if(allDay?(start.length!==10||end.length!==10):(start.length!==19||end.length!==19))throw Error('ICS date/time types do not match');for(const value of [start,end]){const d=new Date(value.slice(0,10)+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value.slice(0,10)||value.length>10&&!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value.slice(11)))throw Error('Invalid ICS date/time');}if(allDay){start+='T00:00';end=dayAdd(end,-1)+'T23:59';}const repeats={undefined:'None','FREQ=DAILY':'Daily','FREQ=WEEKLY':'Weekly','FREQ=MONTHLY':'Monthly'};const recurrence=repeats[fields.RRULE];if(!recurrence||end<=start)throw Error('Unsupported recurrence or invalid event time');return {title:unesc(fields.SUMMARY||'Imported event').slice(0,200),description:unesc(fields.DESCRIPTION||''),start,end,allDay,recurrence,category:'Imported'};});}

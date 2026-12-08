@@ -32,8 +32,15 @@ async function checked(db, owner, kind, input, id) {
             cursor = rr.rows[0] ? JSON.parse(rr.rows[0].data).dependency : '';
         }
     }
-    if (kind === 'lo.events')
+    if (kind === 'lo.events') {
+        for(const value of [data.start,data.end]){const d=new Date(value.slice(0,10)+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===value.slice(0,10)&&/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value.slice(11)),'Invalid event date or time');}
+        if(data.allDay){data.start=data.start.slice(0,10)+'T00:00';data.end=data.end.slice(0,10)+'T23:59';}
         assert(data.end > data.start, 'End must be after start');
+    }
+    if(kind==='lo.habits'&&data.starts){const d=new Date(data.starts+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===data.starts,'Invalid habit start date');}
+    if(kind==='lo.habits'&&data.frequency==='Custom'){
+        const days=data.days.split(',').map(x=>x.trim().toLowerCase());assert(days.length&&days.every(x=>['mon','tue','wed','thu','fri','sat','sun'].includes(x)),'Use comma-separated days: Mon,Tue,Wed,Thu,Fri,Sat,Sun');
+    }
     if (kind === 'nh.questlogs') {
         const q = (await db.query('SELECT id FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0', [data.quest, owner, 'nh.quests'])).rows[0];
         assert(q, 'Invalid quest');
@@ -87,8 +94,26 @@ async function patchTask(db,owner,id,b){
     });
 }
 export async function createRecord(db, owner, kind, input) { const id = uuid(), data = await checked(db, owner, kind, input, id), stamp = now(); if(kind==='lo.tasks'&&data.status==='Completed'&&data.dependency){const dep=(await db.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0',[data.dependency,owner,'lo.tasks'])).rows[0];assert(dep&&JSON.parse(dep.data).status==='Completed','Complete the linked prerequisite first',409);} const count = await db.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?', [owner]); assert(Number(count.rows[0].n) < 5000, 'Record quota reached', 409); await db.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)', [id, owner, kind, JSON.stringify(data), stamp, stamp]); return { id, kind, ...data, created: stamp, updated: stamp, revision: 0, deleted: false }; }
+// Set the daily total atomically. Existing multi-entry logs are consolidated only when the user explicitly changes that day.
+async function habitCheckin(db,owner,b){
+    assert(typeof b.habit==='string'&&typeof b.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.date),'Invalid habit or date');
+    const date=new Date(b.date+'T00:00:00Z');assert(Number.isFinite(+date)&&date.toISOString().slice(0,10)===b.date,'Invalid date');
+    assert(typeof b.value==='number'&&Number.isFinite(b.value)&&b.value>=0&&b.value<=100000,'Invalid amount');
+    return db.transaction(async tx=>{
+        const h=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0'+(tx.dialect==='postgres'?' FOR UPDATE':''),[b.habit,owner,'lo.habits'])).rows[0];assert(h,'Habit not found',404);
+        const habit=JSON.parse(h.data),start=habit.starts||h.created.slice(0,10),w=date.getUTCDay();const tz=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC';let localToday;try{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());localToday=['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');}catch{localToday=now().slice(0,10);}
+        assert(b.date>=start&&b.date<=localToday&&!habit.paused&&!habit.archived,'Choose a scheduled day no later than today');
+        assert(habit.frequency==='Daily'||habit.frequency==='Weekdays'&&w!==0&&w!==6||habit.frequency==='Weekly'&&new Date(start+'T00:00:00Z').getUTCDay()===w||habit.frequency==='Custom'&&String(habit.days||'').split(',').map(x=>x.trim().toLowerCase()).includes(['sun','mon','tue','wed','thu','fri','sat'][w]),'Habit not scheduled for this day');
+        const rows=(await tx.query('SELECT * FROM nx2_records WHERE owner=? AND kind=? AND deleted=0',[owner,'lo.habitlogs'])).rows.filter(r=>{const d=JSON.parse(r.data);return d.habit===h.id&&d.date===b.date;});
+        const data=await checked(tx,owner,'lo.habitlogs',{title:habit.title,habit:h.id,date:b.date,value:b.value},rows[0]?.id||'');const stamp=now();
+        if(rows.length){await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1 WHERE id=? AND owner=?',[JSON.stringify(data),stamp,rows[0].id,owner]);for(const r of rows.slice(1))await tx.query('UPDATE nx2_records SET deleted=1,updated=?,revision=revision+1 WHERE id=? AND owner=?',[stamp,r.id,owner]);}
+        else {const count=await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner]);assert(Number(count.rows[0].n)<5000,'Record quota reached',409);await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[uuid(),owner,'lo.habitlogs',JSON.stringify(data),stamp,stamp]);}
+        return {ok:true};
+    });
+}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
+    if(path==='/api/life/habit-checkin'&&method==='POST')return send(await habitCheckin(db,user.id,await body()));
     if (path === '/api/schemas' && method === 'GET')
         return send(schemas);
     if (path === '/api/records' && method === 'GET')
