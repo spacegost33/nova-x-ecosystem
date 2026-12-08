@@ -5,7 +5,7 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
     if(kind==='lo.reminders'&&(!existing||!existing.timezone)){preset={timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...preset};if(existing)existing={...existing,timezone:preset.timezone};}
     const fieldEntries = Object.entries(schema.fields);
     const fields = fieldEntries.map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? ((kind==='lo.tasks'||kind==='lo.habits'||kind==='lo.goals'||kind.startsWith('nl.'))&&!f.required?'':today()) : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
-        const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id).map(x => [x.id, x.title]))];
+        const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id && (f.ref!=='nf.accounts'||!x.archived||x.id===v)).map(x => [x.id, x.title]))];
         if (f.type === 'ref' && v && !opts.some(x => x[0] === v))
             opts.push([v, 'Previously linked (unavailable)']);
         n = el('select', { required: !!f.required }, opts.map(x => el('option', { value: x[0] }, x[1])));
@@ -25,6 +25,17 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
     if(kind==='nl.courses'){
         const keys=['title','source','subject','level','language','lessonLines','description','notes','link','certificate'];const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));
         fieldLayout=box(noticeCourse(),el('div',{class:'form-grid'},...keys.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'Manual progress for older courses without videos'),el('div',{class:'form-grid'},byKey.total,byKey.completed)));
+    }
+    if(['nf.transactions','nf.recurring','nf.budgets'].includes(kind)){
+        const byKey=Object.fromEntries(fieldEntries.map(([k],i)=>[k,fields[i]]));
+        const cats=[...new Set(['General','Food','Transport','Housing','Education','Health','Shopping','Utilities','Entertainment','Salary','Business','Freelance','Gift',...ctx.get('nf.categories').map(x=>x.title)])];
+        const listId='finance-categories-'+Math.random().toString(36).slice(2);controls.category.setAttribute('list',listId);const hints=el('datalist',{id:listId},cats.map(x=>el('option',{value:x})));
+        if(kind==='nf.budgets')fieldLayout=box(fieldLayout,hints);else{
+            const basic=['title','type','amount',kind==='nf.transactions'?'date':'nextDue','account','destination','category'];
+            const more=fieldEntries.filter(([k])=>!basic.includes(k)&&k!=='payment').map(([k])=>byKey[k]);
+            fieldLayout=box(el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),hints,el('details',{class:'task-advanced'},el('summary',{},'Additional details'),el('div',{class:'form-grid'},more)),existing?.payment||preset.payment?muted('Linked manual NOVA Pay record; amount, direction and date must match.'):null);
+            const toggle=()=>{byKey.destination.style.display=controls.type.value==='Transfer'?'':'none';};controls.type.onchange=toggle;toggle();
+        }
     }
     if(kind==='lo.journal'){
         const basic=['title','date','mood','energy','body'];const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));

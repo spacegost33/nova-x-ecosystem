@@ -1,3 +1,5 @@
+import {validDay,validAmount,categoryKey,budgetStatus,transactionKey,nextRecurringDay} from '../../web/core/finance-model.js';
+import {wallTime} from '../../web/core/reminder-model.js';
 import { normalizeQuestion,normalizeRoadmap } from '../../web/core/academic-model.js';
 import { normalizeCourse } from '../../web/core/learn-model.js';
 import ai from '../products/ai/schema.js';
@@ -18,6 +20,7 @@ async function checked(db, owner, kind, input, id) {
     const schema = schemas[kind];
     assert(typeof kind === 'string' && Object.hasOwn(schemas, kind), 'Unknown collection', 404);
     const data = validate(schema, input);
+    if(['nf.transactions','nf.recurring'].includes(kind)&&data.type!=='Transfer')data.destination='';
     for (const [k, f] of Object.entries(schema.fields)) {
         if (f.type === 'ref' && data[k]) {
             const q = f.ref === 'cloud.files' ? await db.query('SELECT id FROM nx2_files WHERE id=? AND owner=?', [data[k], owner]) : await db.query('SELECT id FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0', [data[k], owner, f.ref]);
@@ -61,9 +64,21 @@ async function checked(db, owner, kind, input, id) {
         const d=new Date(data.due.slice(0,10)+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===data.due.slice(0,10)&&/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(data.due.slice(11)),'Invalid reminder date or time');
         if(data.timezone){try{new Intl.DateTimeFormat('en',{timeZone:data.timezone});}catch{assert(false,'Invalid time zone');}}
     }
-    if (kind === 'nf.transactions' && data.type === 'Transfer')
+    if (['nf.transactions','nf.recurring'].includes(kind)) {
+        assert(validAmount(data.amount),'Amount must be positive with at most two decimal places');
+        assert(validDay(data.date||data.nextDue),'Invalid transaction date');
+        const existing=(await db.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,kind])).rows[0];const old=existing?JSON.parse(existing.data):{};for(const key of ['account','destination'])if(data[key]&&(key!=='destination'||data.type==='Transfer')&&data[key]!==old[key]){const a=(await db.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0',[data[key],owner,'nf.accounts'])).rows[0];assert(a&&!JSON.parse(a.data).archived,'Choose an active financial account');}
+        if(kind==='nf.transactions'&&data.payment){
+            const payment=(await db.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0',[data.payment,owner,'np.records'])).rows[0];assert(payment,'Manual payment record not found');const p=JSON.parse(payment.data);
+            assert(data.amount===p.amount&&data.date===p.date&&data.type===(p.direction==='Sent'?'Expense':'Income'),'Linked payment amount, date and direction must match the manual record');
+            const rows=(await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0',[owner,kind])).rows;assert(!rows.some(r=>r.id!==id&&JSON.parse(r.data).payment===data.payment),'Manual payment already recorded in Finance',409);
+        }
+    }
+    if(kind==='nf.accounts')assert(Math.abs(data.opening*100-Math.round(data.opening*100))<.0001,'Opening balance must have at most two decimal places');
+    if(kind==='nf.budgets'){assert(validAmount(data.limit),'Invalid budget limit');const rows=(await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0',[owner,kind])).rows;assert(!rows.some(r=>{const b=JSON.parse(r.data);return r.id!==id&&categoryKey(b.category)===categoryKey(data.category)&&(b.period||'Monthly')===data.period;}),'A budget already exists for this category and period',409);}
+    if (['nf.transactions','nf.recurring'].includes(kind) && data.type === 'Transfer')
         assert(data.destination && data.destination !== data.account, 'Transfer requires a different destination account');
-    if (kind === 'nf.transactions' && data.type !== 'Transfer')
+    if (['nf.transactions','nf.recurring'].includes(kind) && data.type !== 'Transfer')
         data.destination = '';
     if (kind === 'nl.courses') { try {normalizeCourse(data);}catch(e){assert(false,e.message);} assert(data.completed <= data.total, 'Completed lessons exceed total'); }
     if (['nl.questions','nl.roadmaps'].includes(kind)){try{if(kind==='nl.questions')normalizeQuestion(data);else normalizeRoadmap(data);}catch(e){assert(false,e.message);}}
@@ -137,8 +152,28 @@ async function saveFocusSession(db,owner,b){
         return {id,kind:'lo.focus',...data,created:stamp,updated:stamp,revision:0,deleted:false};
     });
 }
+// Serialize finance mutations by owner, so imports, duplicate checks and recurring posts cannot race.
+async function financeLock(tx,owner){assert((await tx.query('SELECT id FROM nx2_users WHERE id=?'+(tx.dialect==='postgres'?' FOR UPDATE':''),[owner])).rows.length,'Account not found',404);}
+async function financeRows(tx,owner,kind,includeDeleted=false){return (await tx.query('SELECT * FROM nx2_records WHERE owner=? AND kind=?'+(includeDeleted?'':' AND deleted=0'),[owner,kind])).rows.map(parseRow);}
+async function syncBudgetAlerts(tx,owner){
+    const zone=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC',clock=wallTime(new Date(),zone),day=clock.slice(0,10),txs=await financeRows(tx,owner,'nf.transactions');
+    for(const b of (await financeRows(tx,owner,'nf.budgets')).filter(b=>b.alerts)){
+        const status=budgetStatus(b,txs,day);if(!status.warning)continue;
+        const h=digest('finance-budget-alert:'+owner+':'+b.id+':'+status.start).slice(0,32),id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+        if((await tx.query('SELECT id FROM nx2_records WHERE id=?',[id])).rows.length)continue;
+        if(Number((await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner])).rows[0].n)>=5000)break;
+        const data=await checked(tx,owner,'lo.reminders',{title:'Budget warning: '+b.title.slice(0,150),due:clock.slice(0,16),repeat:'None',alertType:'Reminder',timezone:zone},id),stamp=now();
+        await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0) ON CONFLICT DO NOTHING',[id,owner,'lo.reminders',JSON.stringify(data),stamp,stamp]);
+    }
+}
+export async function importFinance(db,owner,rows){assert(Array.isArray(rows)&&rows.length>=1&&rows.length<=100,'Import 1–100 transactions');return db.transaction(async tx=>{await financeLock(tx,owner);const known=new Set((await financeRows(tx,owner,'nf.transactions',true)).map(transactionKey));let added=0,skipped=0;for(const input of rows){assert(input&&typeof input==='object'&&!Array.isArray(input),'Invalid import row');const data=await checked(tx,owner,'nf.transactions',{...input,payment:'',receipt:''},'');const key=transactionKey(data);if(known.has(key)){skipped++;continue;}await createRecord(tx,owner,'nf.transactions',data);known.add(key);added++;}await syncBudgetAlerts(tx,owner);return {added,skipped};});}
+export async function postRecurring(db,owner,b){return db.transaction(async tx=>{await financeLock(tx,owner);const rule=(await financeRows(tx,owner,'nf.recurring')).find(r=>r.id===b.id);assert(rule,'Template not found',404);assert(rule.revision===b.revision,'Template changed; refresh',409);assert(!rule.paused,'Template is paused');const zone=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC';assert(rule.nextDue<=wallTime(new Date(),zone).slice(0,10),'Occurrence is not due');const created=await createRecord(tx,owner,'nf.transactions',{...rule,date:rule.nextDue});const nextDue=nextRecurringDay(rule.nextDue,rule.repeat);const {title,type,amount,repeat,account,destination,category,notes,paused}=rule;const data=await checked(tx,owner,'nf.recurring',{title,type,amount,repeat,account,destination,category,notes,paused,nextDue},rule.id);await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1 WHERE id=? AND owner=?',[JSON.stringify(data),now(),rule.id,owner]);await syncBudgetAlerts(tx,owner);return {created,nextDue};});}
+async function protectAccount(tx,owner,id){for(const kind of ['nf.transactions','nf.recurring'])assert(!(await financeRows(tx,owner,kind)).some(t=>t.account===id||t.destination===id),'Account has linked transactions or templates. Archive it instead.',409);}
+async function patchFinance(db,owner,id,b){return db.transaction(async tx=>{await financeLock(tx,owner);const row=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=?',[id,owner])).rows[0];assert(row,'Record not found',404);assert(b.revision===row.revision,'Record changed on another device. Refresh.',409);const deleted=b.deleted===undefined?row.deleted:b.deleted===true?1:0;if(row.kind==='nf.accounts'&&deleted)await protectAccount(tx,owner,id);const data=b.data||!deleted&&row.deleted?await checked(tx,owner,row.kind,b.data||JSON.parse(row.data),id):JSON.parse(row.data);const result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);await syncBudgetAlerts(tx,owner);});}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
+    if(path==='/api/finance/import'&&method==='POST')return send(await importFinance(db,user.id,(await body()).rows));
+    if(path==='/api/finance/post-recurring'&&method==='POST')return send(await postRecurring(db,user.id,await body()));
     if(path==='/api/life/focus-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body()));
     if(path==='/api/life/habit-checkin'&&method==='POST')return send(await habitCheckin(db,user.id,await body()));
     if (path === '/api/schemas' && method === 'GET')
@@ -147,6 +182,7 @@ export async function recordsRoutes(ctx) {
         return send(await listRecords(db, user.id));
     if (path === '/api/records' && method === 'POST') {
         const b = await body();
+        if(typeof b.kind==='string'&&b.kind.startsWith('nf.'))return send(await db.transaction(async tx=>{await financeLock(tx,user.id);const r=await createRecord(tx,user.id,b.kind,b.data);await syncBudgetAlerts(tx,user.id);return r;}),201);
         return send(await createRecord(db, user.id, b.kind, b.data), 201);
     }
     const history = path.match(/^\/api\/records\/([a-f0-9-]+)\/history$/);
@@ -160,6 +196,7 @@ export async function recordsRoutes(ctx) {
     assert(row, 'Record not found', 404);
     if (method === 'PATCH') {
         const b = await body();
+        if(row.kind.startsWith('nf.')){await patchFinance(db,user.id,id,b);return send({ok:true});}
         if(row.kind==='lo.tasks'){await patchTask(db,user.id,id,b);return send({ok:true});}
         assert(b.revision === row.revision, 'Record changed on another device. Refresh.', 409);
         const data = b.data ? await checked(db, user.id, row.kind, b.data, id) : JSON.parse(row.data);

@@ -1,3 +1,4 @@
+import {balance as ledgerBalance} from './finance-model.js';
 export function dayAdd(day, delta) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 export function nextDate(day, repeat) { if (repeat === 'Daily')
     return dayAdd(day, 1); if (repeat === 'Weekly')
@@ -27,7 +28,7 @@ export function xp(tasks, logs, habits, goals, focus) { const done = tasks.filte
 export function rankQuestions(questions, papers) { const counts = new Map(); for (const p of papers)
     for (const line of new Set(p.questions.split('\n').map(x => x.trim().toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ')).filter(Boolean)))
         counts.set(p.subject + ':' + line, (counts.get(p.subject + ':' + line) || 0) + 1); return questions.map(q => { const key = q.subject + ':' + q.title.trim().toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' '); const occurrences = Math.max(q.occurrences, counts.get(key) || 0); return { ...q, occurrences, score: occurrences * 3 + q.marks * .5 }; }).sort((a, b) => b.score - a.score); }
-export function accountBalance(a, tx) { return Math.round((a.opening + tx.reduce((s, t) => s + (t.account === a.id ? (t.type === 'Income' ? t.amount : -t.amount) : 0) + (t.type === 'Transfer' && t.destination === a.id ? t.amount : 0), 0)) * 100) / 100; }
+export function accountBalance(a, tx) { return ledgerBalance(a,tx.map(t=>t.date?t:{...t,date:'0001-01-01'})); }
 export function haversine(a, b) { const rad = x => x * Math.PI / 180, dlat = rad(b.lat - a.lat), dlon = rad(b.lon - a.lon), x = Math.sin(dlat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dlon / 2) ** 2; return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, x))); }
 export function angle(a, b, c) { const u = [a.x - b.x, a.y - b.y], v = [c.x - b.x, c.y - b.y], den = Math.hypot(...u) * Math.hypot(...v); if (!den)
     return NaN; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / den))) * 180 / Math.PI; }

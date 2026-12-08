@@ -1,3 +1,7 @@
+# Finance 1 update
+
+See [Finance 1 implementation and deployment](docs/FINANCE-1.md).
+
 > **Learn 3 (1.0.0-learn.3)** — Resource Library, Learning Analytics, expanded catalog and dedicated Learn feature icons. See [release notes](docs/LEARN-3.md).
 
 > **Learn 2 (1.0.0-learn.2)** — Exam Center, Practice Center, Assignments and Learning Paths. See [release notes](docs/LEARN-2.md).

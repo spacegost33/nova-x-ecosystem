@@ -25,3 +25,8 @@
 
 /* Learn 3 — local vector icons and compact reports */
 .tool-icon img{display:block;width:26px;height:26px;object-fit:contain}.resource-note{white-space:pre-wrap;overflow-wrap:anywhere}.learn-report-row{display:grid;grid-template-columns:90px minmax(0,1fr) 45px;align-items:center;gap:10px}.learn-report-row small:last-child{text-align:right}.learn-report-row .progress{width:100%}@media(max-width:480px){.learn-report-row{grid-template-columns:76px minmax(0,1fr) 38px;gap:6px;font-size:.85rem}}
+
+/* Finance 1 uses existing NOVA theme tokens; no ecosystem restyling. */
+.finance-budget{border-inline-start:3px solid var(--accent)}
+.finance-warning{border-inline-start-color:#f59e0b}.finance-over{border-inline-start-color:#ef4444}
+.finance-bar{height:7px;border-radius:6px;max-width:100%;min-width:0;flex:0 0 auto}.finance-income{background:#22c55e}.finance-expense{background:#8b5cf6}.finance-positive{color:#15803d}body:not(.light) .finance-positive{color:#4ade80}
