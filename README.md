@@ -1,3 +1,7 @@
+# Alpha.5 update
+
+See [Alpha.5 productivity, holidays and alerts](docs/ALPHA-5-PRODUCTIVITY.md) for deployment and notification testing.
+
 # NOVA-X — Alpha.4 integrated life planning
 
 See [Alpha.4 update and deployment guide](docs/ALPHA-4-LIFE-PLANNING.md) for Chronos, Habit Circuit, Mission Core and Knowledge Vault retirement. Previous sections document earlier baselines.

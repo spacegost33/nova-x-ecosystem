@@ -47,8 +47,15 @@ async function checked(db, owner, kind, input, id) {
         const logs = (await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0', [owner, kind])).rows;
         assert(!logs.some(r => r.id !== id && JSON.parse(r.data).quest === data.quest && JSON.parse(r.data).date === data.date), 'Quest day already recorded', 409);
     }
-    if (kind === 'lo.plans')
+    if (kind === 'lo.plans'||kind==='lo.routines'){
         assert(/^([01]\d|2[0-3]):[0-5]\d$/.test(data.start), 'Use HH:MM');
+        const [h,m]=data.start.split(':').map(Number);assert(h*60+m+data.minutes<=1440,'Block must end by midnight');
+        if(kind==='lo.routines'&&data.days)assert(data.days.split(',').every(d=>['mon','tue','wed','thu','fri','sat','sun'].includes(d.trim().toLowerCase())),'Use comma-separated weekdays');
+    }
+    if(kind==='lo.reminders'){
+        const d=new Date(data.due.slice(0,10)+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===data.due.slice(0,10)&&/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(data.due.slice(11)),'Invalid reminder date or time');
+        if(data.timezone){try{new Intl.DateTimeFormat('en',{timeZone:data.timezone});}catch{assert(false,'Invalid time zone');}}
+    }
     if (kind === 'nf.transactions' && data.type === 'Transfer')
         assert(data.destination && data.destination !== data.account, 'Transfer requires a different destination account');
     if (kind === 'nf.transactions' && data.type !== 'Transfer')

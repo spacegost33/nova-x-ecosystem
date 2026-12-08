@@ -1,6 +1,7 @@
 import { el, box, row, card, btn, muted, modal, toast, empty, pill, progress, today, download, money, link } from './ui.js';
 export function recordEditor(ctx, kind, existing = null, preset = {}) {
     const schema = ctx.schemas[kind], controls = {};
+    if(kind==='lo.reminders'&&(!existing||!existing.timezone)){preset={timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...preset};if(existing)existing={...existing,timezone:preset.timezone};}
     const fieldEntries = Object.entries(schema.fields);
     const fields = fieldEntries.map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? ((kind==='lo.tasks'||kind==='lo.habits'||kind==='lo.goals')&&!f.required?'':today()) : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
         const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id).map(x => [x.id, x.title]))];

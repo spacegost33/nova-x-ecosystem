@@ -6,6 +6,8 @@ import { openDb } from './core/db.js';
 import { HttpError, assert, readJson } from './core/util.js';
 import { getUser, authRoutes, bootstrapAdmin } from './core/auth.js';
 import { recordsRoutes } from './core/records.js';
+import holidayRoutes, {finishHolidays} from './core/holidays.js';
+import notificationRoutes, {dispatchReminders} from './core/notifications.js';
 import cloud from './products/cloud/routes.js';
 import connect from './products/connect/routes.js';
 import meet from './products/meet/routes.js';
@@ -39,7 +41,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
             const url = new URL(req.url, 'http://local'), path = decodeURIComponent(url.pathname), method = req.method;
             if (path === '/health') {
                 await db.query('SELECT 1');
-                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.4' });
+                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.5' });
             }
             if (path.startsWith('/api/')) {
                 const ip = process.env.RENDER === 'true' ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : req.socket.remoteAddress;
@@ -61,9 +63,11 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                     return;
                 assert(user, 'Sign in required', 401);
                 if(user.emailRequired&&!user.emailVerified)assert(path.startsWith('/api/account/'),'Verify your email before using NOVA services',403);
+                if(path==='/api/records'&&method==='GET')await finishHolidays(db);
+                if(path==='/api/notifications/test') rate('push-test:'+user.id,3,60000);
                 if (path === '/api/ai/chat')
                     rate('ai:' + user.id, 8, 60000);
-                for (const handler of [recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])
+                for (const handler of [holidayRoutes, notificationRoutes, recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])
                     if (await handler(ctx))
                         return;
                 throw new HttpError(404, 'Endpoint not found');
@@ -94,7 +98,9 @@ export async function start(port = Number(process.env.PORT || 3000)) {
     });
     server.requestTimeout = 60000;
     await new Promise((r, j) => { server.once('error', j); server.listen(port, '0.0.0.0', r); });
-    return { server, db, port: server.address().port, close: async () => { await new Promise(r => server.close(r)); await db.close(); } };
+    let job=null;const runJobs=()=>{if(job)return;job=(async()=>{await finishHolidays(db);await dispatchReminders(db);})().catch(e=>console.error('Background job:',e.message)).finally(()=>{job=null;});};
+    const scheduler=setInterval(runJobs,30000);scheduler.unref();
+    return { server, db, port: server.address().port, close: async () => { clearInterval(scheduler); await new Promise(r => server.close(r)); if(job)await job; await db.close(); } };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const app = await start();

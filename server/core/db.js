@@ -67,5 +67,14 @@ export async function openDb() {
     await query('CREATE TABLE IF NOT EXISTS nx2_mail_tokens(token TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,kind TEXT NOT NULL,expires TEXT NOT NULL)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_session_public_id_unique ON nx2_sessions(public_id)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_mail_owner_kind_unique ON nx2_mail_tokens(owner,kind)');
+    // Community holiday decisions and per-device Web Push registrations (additive).
+    for(const sql of [
+      `CREATE TABLE IF NOT EXISTS nx2_holiday_proposals(id TEXT PRIMARY KEY,title TEXT NOT NULL,title_key TEXT NOT NULL,day TEXT NOT NULL,scope TEXT NOT NULL,country TEXT NOT NULL,state TEXT NOT NULL,created TEXT NOT NULL,closes TEXT NOT NULL,status TEXT NOT NULL,UNIQUE(day,scope,country,state,title_key))`,
+      `CREATE TABLE IF NOT EXISTS nx2_holiday_sponsors(proposal TEXT NOT NULL REFERENCES nx2_holiday_proposals(id) ON DELETE CASCADE,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,created TEXT NOT NULL,PRIMARY KEY(proposal,owner))`,
+      `CREATE TABLE IF NOT EXISTS nx2_holiday_votes(proposal TEXT NOT NULL REFERENCES nx2_holiday_proposals(id) ON DELETE CASCADE,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,choice TEXT NOT NULL,PRIMARY KEY(proposal,owner))`,
+      `CREATE TABLE IF NOT EXISTS nx2_push_config(id TEXT PRIMARY KEY,data TEXT NOT NULL)`,
+      `CREATE TABLE IF NOT EXISTS nx2_push_devices(endpoint TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,session TEXT NOT NULL REFERENCES nx2_sessions(token) ON DELETE CASCADE,subscription TEXT NOT NULL,created TEXT NOT NULL)`,
+      `CREATE TABLE IF NOT EXISTS nx2_push_delivery(endpoint TEXT NOT NULL REFERENCES nx2_push_devices(endpoint) ON DELETE CASCADE,tag TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(endpoint,tag))`
+    ])await query(sql);
     return { query, close, dialect, transaction };
 }
