@@ -14,7 +14,7 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
     else if (f.type === 'textarea')
         n = el('textarea', { required: !!f.required, maxlength: f.max ?? 30000 }, v);
     else
-        n = el('input', { type: f.type, value: f.type === 'checkbox' ? 'on' : v, checked: f.type === 'checkbox' ? v : undefined, required: !!f.required, min: f.type === 'number' ? f.min ?? 0 : undefined, max: f.type === 'number' ? f.max ?? 1e9 : undefined, step: f.type === 'number' ? f.integer ? '1' : 'any' : undefined, maxlength: f.type === 'text' ? f.max ?? 300 : undefined }); controls[key] = n; return el('label', { class: `${kind==='na.preferences'&&key==='accent'?'hidden-field ':''}field ${f.type === 'textarea' ? 'wide' : ''} ${f.type === 'checkbox' ? 'check-field' : ''}` }, el('span', {}, f.label), n); });
+        n = el('input', { type: f.type, value: f.type === 'checkbox' ? 'on' : v, checked: f.type === 'checkbox' ? v : undefined, required: !!f.required, min: f.type === 'number' ? f.min ?? 0 : undefined, max: f.type === 'number' ? f.max ?? 1e9 : undefined, step: f.type === 'number' ? f.integer ? '1' : 'any' : undefined, maxlength: f.type === 'text' ? f.max ?? 300 : undefined }); controls[key] = n; return el('label', { class: `${(kind==='na.preferences'&&key==='accent'||kind==='np.splits'&&['settled','settledIndices'].includes(key))?'hidden-field ':''}field ${f.type === 'textarea' ? 'wide' : ''} ${f.type === 'checkbox' ? 'check-field' : ''}` }, el('span', {}, f.label), n); });
     let fieldLayout=el('div',{class:'form-grid'},fields);
     if(kind==='lo.tasks'){
         const basic=['title','due','priority','description'];

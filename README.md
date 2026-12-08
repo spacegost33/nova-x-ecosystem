@@ -1,3 +1,7 @@
+# Finance 4 — final planned NOVA Money update
+
+See [Finance 4 release notes](docs/FINANCE-4.md) for deployment, feature coverage and limitations. Version `1.0.0-finance.4`.
+
 > **Finance 3 (1.0.0-finance.3)** — QR scanning and manual payment experience. See [release notes](docs/FINANCE-3.md). Live UPI, bank linking and NOVA Wallet remain disabled.
 
 ## Finance 2 update
