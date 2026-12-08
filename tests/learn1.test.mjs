@@ -8,7 +8,7 @@ test('Learn 1 accepts only supported HTTPS video/playlist origins',()=>{
  assert.throws(()=>lessonsFrom('One | '+id+'\nTwo | '+id),/Duplicate/);
 });
 test('Learn 1 catalog and recommendation filters use real lesson definitions',()=>{
- assert.equal(catalog.length,5);assert.equal(lessonsFrom(catalog[0].lessons).length,10);for(const item of catalog){const data=catalogData(item);assert.equal(data.total,courseLessons(data).length);assert.equal(lessonText(courseLessons(data)),data.lessonLines);}
+ assert.ok(catalog.length>=10);assert.equal(lessonsFrom(catalog[0].lessons).length,10);for(const item of catalog){const data=catalogData(item);assert.equal(data.total,courseLessons(data).length);assert.equal(lessonText(courseLessons(data)),data.lessonLines);}
  assert.equal(findCatalog(catalog,{query:'python'})[0].id,'cs50p');assert.equal(findCatalog(catalog,{provider:'Khan Academy'}).length,1);assert.equal(findCatalog(catalog,{}, {category:'School student'})[0].id,'algebra-intro');assert.equal(findCatalog(catalog,{}, {interests:'GitHub'})[0].id,'git');assert.equal(findCatalog(catalog,{query:'not found'}).length,0);
 });
 test('Learn 1 lesson progress is normalized and legacy counters remain valid',()=>{

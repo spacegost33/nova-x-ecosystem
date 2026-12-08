@@ -11,7 +11,7 @@ async function req(path, method = 'GET', data, cookie, extra = {}) { const r = a
 async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
 before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
 after(async () => await app.close());
-test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-learn.2'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-learn.3'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
 test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
     const r = await req('/api/register', 'POST', { name, email: address, username:name.toLowerCase(),phone:'+91900000000'+['Alice','Bob','Cara'].indexOf(name),dob:'2000-01-01',gender:'Prefer not to say',password:'long-password-123',confirmPassword:'long-password-123',timezone:'Asia/Kolkata' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -159,4 +159,13 @@ test('Learn 2: academic records, MCQ validation, linked assignments and path pro
  const result=await create('nl.results',{title:'MCQ practice',subject:subject.id,date:'2026-12-08',mode:'MCQ',correct:2,total:3},B);assert.equal(result.correct,2);
  assert.equal((await req('/api/records','POST',{kind:'nl.results',data:{title:'Bad score',date:'2026-12-08',correct:4,total:3}},B)).status,400);
  const list=(await req('/api/records','GET',undefined,B)).body;assert.equal(list.find(x=>x.id===assignment.id).done,true);assert.equal(list.find(x=>x.id===q.id).correctOption,1);assert.ok(list.some(x=>x.id===paper.id));assert.ok(!(await req('/api/records','GET',undefined,C)).body.some(x=>[subject.id,q.id,path.id,assignment.id,result.id].includes(x.id)));
+});
+
+test('Learn 3: resource tags and favorites persist privately; local SVGs are served',async()=>{
+ const resource=await create('nl.resources',{title:'Revision material',type:'Document',link:'https://example.test/course.pdf',tags:'exam, OS'},B);
+ assert.equal(resource.favorite,false);assert.equal((await req('/api/records/'+resource.id,'PATCH',{revision:0,data:{...resource,favorite:true}},B)).status,200);
+ assert.equal((await req('/api/records/'+resource.id,'PATCH',{revision:1,data:{...resource,title:'Other user edit'}},C)).status,404);
+ const own=(await req('/api/records','GET',undefined,B)).body.find(x=>x.id===resource.id);assert.equal(own.tags,'exam, OS');assert.equal(own.favorite,true);assert.ok(!(await req('/api/records','GET',undefined,C)).body.some(x=>x.id===resource.id));
+ assert.equal((await req('/api/records','POST',{kind:'nl.resources',data:{title:'Bad URL',link:'javascript:alert(1)'}},B)).status,400);
+ const {learnIcons,learnIconPath}=await import('../web/core/learn-icons.js');for(const id of Object.keys(learnIcons)){const r=await fetch(base+learnIconPath(id));assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/image\/svg\+xml/);}
 });
