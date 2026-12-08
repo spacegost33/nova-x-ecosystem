@@ -16,6 +16,7 @@ import developer, { externalApi } from './products/developer/routes.js';
 import ai from './products/ai/routes.js';
 import account from './products/account/routes.js';
 import admin from './products/admin/routes.js';
+import {paymentCapabilities} from '../web/core/payment-model.js';
 const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const root = fileURLToPath(new URL('../web/', import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -64,6 +65,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                     return;
                 assert(user, 'Sign in required', 401);
                 if(user.emailRequired&&!user.emailVerified)assert(path.startsWith('/api/account/'),'Verify your email before using NOVA services',403);
+                if(path==='/api/pay/capabilities'&&method==='GET')return send(paymentCapabilities());
                 if(path==='/api/records'&&method==='GET')await finishHolidays(db);
                 if(path==='/api/notifications/test') rate('push-test:'+user.id,3,60000);
                 if (path === '/api/ai/chat')
@@ -74,6 +76,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                 throw new HttpError(404, 'Endpoint not found');
             }
             assert(['GET', 'HEAD'].includes(method), 'Method not allowed', 405);
+            if(path==='/vendor/jsqr.js'){let bytes;try{bytes=await readFile(new URL('../node_modules/jsqr/dist/jsQR.js',import.meta.url));}catch{throw new HttpError(503,'QR software decoder unavailable');}res.writeHead(200,{'Content-Type':mime['.js'],'Cache-Control':'public, max-age=86400'});res.end(method==='HEAD'?undefined:bytes);return;}
             const target = resolve(root, '.' + (path === '/' ? '/index.html' : path));
             assert(target.startsWith(root.endsWith(sep) ? root : root + sep), 'Invalid path', 404);
             let file = target;

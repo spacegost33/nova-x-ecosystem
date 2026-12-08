@@ -1,3 +1,5 @@
+> **Finance 3 (1.0.0-finance.3)** — QR scanning and manual payment experience. See [release notes](docs/FINANCE-3.md). Live UPI, bank linking and NOVA Wallet remain disabled.
+
 ## Finance 2 update
 
 See [Finance 2 release notes](docs/FINANCE-2.md) for financial planning and deployment.

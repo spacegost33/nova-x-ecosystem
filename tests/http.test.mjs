@@ -11,7 +11,7 @@ async function req(path, method = 'GET', data, cookie, extra = {}) { const r = a
 async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
 before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
 after(async () => await app.close());
-test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-finance.2'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-finance.3'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
 test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
     const r = await req('/api/register', 'POST', { name, email: address, username:name.toLowerCase(),phone:'+91900000000'+['Alice','Bob','Cara'].indexOf(name),dob:'2000-01-01',gender:'Prefer not to say',password:'long-password-123',confirmPassword:'long-password-123',timezone:'Asia/Kolkata' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -169,3 +169,5 @@ test('Learn 3: resource tags and favorites persist privately; local SVGs are ser
  assert.equal((await req('/api/records','POST',{kind:'nl.resources',data:{title:'Bad URL',link:'javascript:alert(1)'}},B)).status,400);
  const {learnIcons,learnIconPath}=await import('../web/core/learn-icons.js');for(const id of Object.keys(learnIcons)){const r=await fetch(base+learnIconPath(id));assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/image\/svg\+xml/);}
 });
+
+test('Finance 3 payment capability endpoint never advertises real money movement',async()=>{assert.equal((await req('/api/pay/capabilities')).status,401);const r=await req('/api/pay/capabilities','GET',undefined,B);assert.equal(r.status,200);assert.equal(r.body.mode,'record-only');for(const k of ['bankLinking','transfer','receive','upiId','wallet','networkVerifiedHistory'])assert.equal(r.body[k],false);assert.equal((await req('/api/pay/transfer','POST',{amount:100},B)).status,404);const vendor=await req('/vendor/jsqr.js');assert.ok([200,503].includes(vendor.status));if(vendor.status===200)assert.match(vendor.body,/jsQR/);});

@@ -66,6 +66,7 @@ async function checked(db, owner, kind, input, id) {
         const d=new Date(data.due.slice(0,10)+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===data.due.slice(0,10)&&/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(data.due.slice(11)),'Invalid reminder date or time');
         if(data.timezone){try{new Intl.DateTimeFormat('en',{timeZone:data.timezone});}catch{assert(false,'Invalid time zone');}}
     }
+    if(kind==='np.records'){assert(validAmount(data.amount),'Payment amount must be positive with at most two decimals');assert(validDay(data.date),'Invalid payment date');}
     if (['nf.transactions','nf.recurring'].includes(kind)) {
         assert(validAmount(data.amount),'Amount must be positive with at most two decimal places');
         assert(validDay(data.date||data.nextDue),'Invalid transaction date');
@@ -189,6 +190,11 @@ export async function financePlanAction(db,owner,b){return db.transaction(async 
 });}
 async function protectAccount(tx,owner,id){for(const kind of ['nf.transactions','nf.recurring'])assert(!(await financeRows(tx,owner,kind)).some(t=>t.account===id||t.destination===id),'Account has linked transactions or templates. Archive it instead.',409);}
 async function patchFinance(db,owner,id,b){return db.transaction(async tx=>{await financeLock(tx,owner);const row=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=?',[id,owner])).rows[0];assert(row,'Record not found',404);assert(b.revision===row.revision,'Record changed on another device. Refresh.',409);const deleted=b.deleted===undefined?row.deleted:b.deleted===true?1:0;if(row.kind==='nf.accounts'&&deleted)await protectAccount(tx,owner,id);const data=b.data||!deleted&&row.deleted?await checked(tx,owner,row.kind,b.data||JSON.parse(row.data),id):JSON.parse(row.data);const result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);await syncBudgetAlerts(tx,owner);});}
+async function patchPayment(db,owner,id,b){return db.transaction(async tx=>{
+    await financeLock(tx,owner);const row=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,'np.records'])).rows[0];assert(row,'Payment not found',404);assert(b.revision===row.revision,'Record changed on another device. Refresh.',409);const old=JSON.parse(row.data),data=(b.data||(row.deleted&&b.deleted===false))?await checked(tx,owner,'np.records',b.data||old,id):old;const deleted=b.deleted===undefined?row.deleted:b.deleted===true?1:0;
+    if((await financeRows(tx,owner,'nf.transactions')).some(t=>t.payment===id))assert(!deleted&&old.amount===data.amount&&old.date===data.date&&old.direction===data.direction,'Remove the linked Finance transaction before changing amount, date or direction, or deleting this record.',409);
+    const result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);
+});}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
     if(path==='/api/finance/planning'&&method==='POST')return send(await financePlanAction(db,user.id,await body()));
@@ -218,6 +224,7 @@ export async function recordsRoutes(ctx) {
     assert(row.kind!=='nf.planlogs','Planning history is read-only',403);
     if (method === 'PATCH') {
         const b = await body();
+        if(row.kind==='np.records'){await patchPayment(db,user.id,id,b);return send({ok:true});}
         if(row.kind.startsWith('nf.')){await patchFinance(db,user.id,id,b);return send({ok:true});}
         if(row.kind==='lo.tasks'){await patchTask(db,user.id,id,b);return send({ok:true});}
         assert(b.revision === row.revision, 'Record changed on another device. Refresh.', 409);
