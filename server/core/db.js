@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 export async function openDb() {
     let query, close, dialect;
@@ -41,5 +42,23 @@ export async function openDb() {
     ];
     for (const s of statements)
         await query(s);
+    // Additive migration; preserve original identities, records and sessions.
+    const additions={username:'TEXT',phone:'TEXT',dob:'TEXT',gender:'TEXT',timezone:"TEXT DEFAULT 'UTC'",address:'TEXT',occupation:'TEXT',country:'TEXT',state:'TEXT',city:'TEXT',language:'TEXT',visibility:"TEXT DEFAULT 'Private'",email_verified:'INTEGER DEFAULT 0',email_required:'INTEGER DEFAULT 0',username_changed:'TEXT',home_services:'TEXT',avatar:'TEXT'};
+    for(const [table,cols] of [['nx2_users',additions],['nx2_sessions',{device:'TEXT',public_id:'TEXT'}]]){
+      const known=dialect==='sqlite'?(await query('PRAGMA table_info('+table+')')).rows.map(x=>x.name):[];
+      for(const [name,type] of Object.entries(cols)){
+        if(dialect==='postgres')await query('ALTER TABLE '+table+' ADD COLUMN IF NOT EXISTS '+name+' '+type);
+        else if(!known.includes(name))await query('ALTER TABLE '+table+' ADD COLUMN '+name+' '+type);
+      }
+    }
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_username_unique ON nx2_users(username)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_phone_unique ON nx2_users(phone)');
+    // Assign separate public revocation handles, never expose session token hashes.
+    const legacy=(await query('SELECT token FROM nx2_sessions WHERE public_id IS NULL')).rows;
+    for(const r of legacy)await query('UPDATE nx2_sessions SET public_id=? WHERE token=?',[randomUUID(),r.token]);
+    await query('CREATE TABLE IF NOT EXISTS nx2_login_activity(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,device TEXT NOT NULL,created TEXT NOT NULL)');
+    await query('CREATE TABLE IF NOT EXISTS nx2_mail_tokens(token TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,kind TEXT NOT NULL,expires TEXT NOT NULL)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_session_public_id_unique ON nx2_sessions(public_id)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_mail_owner_kind_unique ON nx2_mail_tokens(owner,kind)');
     return { query, close, dialect };
 }

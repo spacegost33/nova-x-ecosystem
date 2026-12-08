@@ -1,11 +1,12 @@
-import { assert, text, uuid, now, findUser } from '../../core/util.js';
+import { findPeer } from '../../core/identity.js';
+import { assert, text, uuid, now } from '../../core/util.js';
 import { notBlocked } from '../connect/routes.js';
 export default async function meet(ctx) {
     const { db, user, path, method, body, send } = ctx;
     if (path === '/api/meet/rooms' && method === 'GET')
         return send((await db.query('SELECT r.*,a.name AS host_name,b.name AS guest_name FROM nx2_rooms r JOIN nx2_users a ON a.id=r.owner JOIN nx2_users b ON b.id=r.guest WHERE r.owner=? OR r.guest=? ORDER BY r.created DESC LIMIT 100', [user.id, user.id])).rows);
     if (path === '/api/meet/rooms' && method === 'POST') {
-        const b = await body(), guest = await findUser(db, b.email);
+        const b = await body(), guest = await findPeer(db,user.id,b.identifier??b.email);
         assert(guest.id !== user.id, 'Invite a different user');
         await notBlocked(db, user.id, guest.id);
         const id = uuid();

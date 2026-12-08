@@ -16,7 +16,7 @@ test('PostgreSQL adapter initializes schema and supports account/record HTTP rou
   try {
     const health = await (await fetch(origin+'/health')).json();
     assert.equal(health.database,'postgres');
-    const r = await fetch(origin+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,name:'PG test',password:'disposable-password-123'})});
+    const r = await fetch(origin+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,name:'PG test',username:'pg'+randomUUID().replaceAll('-','').slice(0,20),phone:'+1'+String(Math.floor(1000000000+Math.random()*9000000000)),dob:'2000-01-01',gender:'Prefer not to say',password:'disposable-password-123',confirmPassword:'disposable-password-123'})});
     assert.equal(r.status,200);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     user=(await r.json()).user;

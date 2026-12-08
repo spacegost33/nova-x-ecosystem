@@ -39,3 +39,10 @@ test('all registered product screens construct with empty records', async () => 
         }
     }
 } console.log(`Constructed ${count} product screens`); assert.ok(count >= 75); });
+test('super-app home, directory, Money, Connect, activity, and route parents construct',async()=>{
+ const n=await import('../web/core/navigation.js');const finance=(await import('../web/products/finance/index.js')).default,pay=(await import('../web/products/pay/index.js')).default,connect=(await import('../web/products/connect/index.js')).default,meet=(await import('../web/products/meet/index.js')).default;
+ const c={user:{id:'user',name:'Test',homeServices:['money','connect']},get:()=>[],records:[],files:[],schemas,cleanup(){},go(){},api:async()=>[]};
+ for(const v of [n.home(c),n.directory(c,true),n.activity(c),n.moneyHub(c,finance,pay),n.communicationHub(c,connect,meet),n.sectionTiles(finance,c)])assert.ok(v instanceof FakeNode);
+ assert.equal(n.parentRoute('finance','hub'),'#money/hub');assert.equal(n.parentRoute('pay','history'),'#pay/hub');assert.equal(n.parentRoute('meet','hub'),'#connect/hub');assert.equal(n.parentRoute('life','habits'),'#life/hub');
+ assert.equal(n.services.filter(x=>['finance','pay','meet'].includes(x[0])).length,0);
+});

@@ -39,7 +39,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
             const url = new URL(req.url, 'http://local'), path = decodeURIComponent(url.pathname), method = req.method;
             if (path === '/health') {
                 await db.query('SELECT 1');
-                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.1' });
+                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.2' });
             }
             if (path.startsWith('/api/')) {
                 const ip = process.env.RENDER === 'true' ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : req.socket.remoteAddress;
@@ -52,7 +52,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                     }
                     assert(req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-site request rejected', 403);
                 }
-                if (['/api/login', '/api/register'].includes(path))
+                if (['/api/login','/api/register','/api/auth/forgot','/api/auth/reset','/api/auth/verify-email','/api/auth/send-verification'].includes(path))
                     rate('auth:' + ip, 15, 900000);
                 const user = await getUser(db, req), ctx = { db, req, res, path, method, url, user, send, body: () => readJson(req) };
                 if (await externalApi(ctx))
@@ -60,6 +60,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                 if (await authRoutes(ctx))
                     return;
                 assert(user, 'Sign in required', 401);
+                if(user.emailRequired&&!user.emailVerified)assert(path.startsWith('/api/account/'),'Verify your email before using NOVA services',403);
                 if (path === '/api/ai/chat')
                     rate('ai:' + user.id, 8, 60000);
                 for (const handler of [recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])

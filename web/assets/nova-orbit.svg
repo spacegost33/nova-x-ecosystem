@@ -8,5 +8,4 @@
 <path d="M76 68 C84 50 96 37 105 34 C113 32 109 44 104 57 L92 83 C87 93 80 94 73 84 L66 74Z" fill="url(#fold)"/>
 <path d="M34 52 C45 27 54 20 68 33 C80 45 87 63 94 72 C99 78 104 69 108 58 L98 81 C91 97 81 100 70 87 L49 57 C43 48 39 45 34 52Z" fill="url(#ribbon)" stroke="#E9B5FF" stroke-width=".65" stroke-linejoin="round"/>
 <path d="M15 72 C-2 89 12 105 55 92 C93 80 124 60 122 48 C121 43 114 42 107 43" fill="none" stroke="url(#ring)" stroke-width="3.1" stroke-linecap="round"/>
-<path d="M108 17 Q110 29 121 31 Q110 33 108 45 Q106 33 95 31 Q106 29 108 17Z" fill="#F5F7FF"/>
 </svg>

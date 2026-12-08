@@ -1,19 +1,20 @@
-import { assert, text, uuid, now, findUser } from '../../core/util.js';
+import { findPeer } from '../../core/identity.js';
+import { assert, text, uuid, now } from '../../core/util.js';
 export async function notBlocked(db, a, b) { const q = await db.query('SELECT owner FROM nx2_blocks WHERE (owner=? AND blocked=?) OR (owner=? AND blocked=?)', [a, b, b, a]); assert(!q.rows.length, 'Interaction unavailable', 403); }
 export default async function connect(ctx) {
     const { db, user, path, method, body, send, url } = ctx;
     if (path === '/api/connect/messages' && method === 'GET') {
-        const address = url.searchParams.get('email');
+        const address = url.searchParams.get('peer') || url.searchParams.get('email');
         if (address) {
-            const peer = await findUser(db, address);
+            const peer = await findPeer(db,user.id,address);
             await notBlocked(db, user.id, peer.id);
             await db.query('UPDATE nx2_messages SET read_at=? WHERE sender=? AND recipient=? AND read_at IS NULL', [now(), peer.id, user.id]);
             return send((await db.query('SELECT id,sender,recipient,body,created,read_at FROM nx2_messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY created DESC LIMIT 200', [user.id, peer.id, peer.id, user.id])).rows.reverse());
         }
-        return send((await db.query('SELECT m.id,m.body,m.created,m.read_at,m.sender,m.recipient,a.email AS sender_email,b.email AS recipient_email FROM nx2_messages m JOIN nx2_users a ON a.id=m.sender JOIN nx2_users b ON b.id=m.recipient WHERE m.sender=? OR m.recipient=? ORDER BY m.created DESC LIMIT 100', [user.id, user.id])).rows);
+        return send((await db.query("SELECT m.id,m.body,m.created,m.read_at,m.sender,m.recipient,('NX-' || UPPER(a.id)) AS sender_id,('NX-' || UPPER(b.id)) AS recipient_id,a.name AS sender_name,b.name AS recipient_name FROM nx2_messages m JOIN nx2_users a ON a.id=m.sender JOIN nx2_users b ON b.id=m.recipient WHERE m.sender=? OR m.recipient=? ORDER BY m.created DESC LIMIT 100", [user.id, user.id])).rows);
     }
     if (path === '/api/connect/messages' && method === 'POST') {
-        const b = await body(), u = await findUser(db, b.email);
+        const b = await body(), u = await findPeer(db,user.id,b.identifier??b.email);
         assert(u.id !== user.id, 'Choose another user');
         await notBlocked(db, user.id, u.id);
         const id = uuid();
@@ -21,7 +22,7 @@ export default async function connect(ctx) {
         return send({ id }, 201);
     }
     if (path === '/api/connect/block' && method === 'POST') {
-        const b = await body(), peer = await findUser(db, b.email);
+        const b = await body(), peer = await findPeer(db,user.id,b.identifier??b.email,true);
         if (b.unblock)
             await db.query('DELETE FROM nx2_blocks WHERE owner=? AND blocked=?', [user.id, peer.id]);
         else

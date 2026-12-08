@@ -1,3 +1,7 @@
+# NOVA-X — Alpha.2 update
+
+See [Alpha.2 deployment and verification guide](docs/ALPHA-2-UPDATE.md) for the current super-app UI, migration, account system and remaining limitations. The material below documents the original alpha.1 baseline.
+
 # NOVA-X · Ecosystem development alpha
 
 A clean-room, modular, web-first implementation of NOVA-X. Version `1.0.0-alpha.1` identifies this integrated source baseline, not a stable public release. Every product has its own frontend folder, and each has its own server-side schema or endpoint module. All products share one account and one origin. This source tree is a complete fresh repository, not an overlay for the old Expo/NestJS code.
