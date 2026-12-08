@@ -1,300 +1,322 @@
 
-> nova-x-ecosystem@1.0.0-alpha.5 build
+> nova-x-ecosystem@1.0.0-alpha.6 build
 > node scripts/check.mjs
 
-68 JavaScript files passed syntax checks
+71 JavaScript files passed syntax checks
 
-> nova-x-ecosystem@1.0.0-alpha.5 test
+> nova-x-ecosystem@1.0.0-alpha.6 test
 > node --test tests/*.test.mjs
 
 TAP version 13
-# (node:4532) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:7024) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: holiday proposal privacy, duplicate vote and regional automatic acceptance/rejection
 ok 1 - holiday proposal privacy, duplicate vote and regional automatic acceptance/rejection
   ---
-  duration_ms: 17.680576
+  duration_ms: 25.283108
   type: 'test'
   ...
 # Subtest: reminders use wall-clock timezone, recurrence and quiet hours
 ok 2 - reminders use wall-clock timezone, recurrence and quiet hours
   ---
-  duration_ms: 19.843521
+  duration_ms: 22.067932
   type: 'test'
   ...
 # Subtest: push delivery claims deduplicate, retry failures, protect private titles, and stop on session revoke
 ok 3 - push delivery claims deduplicate, retry failures, protect private titles, and stop on session revoke
   ---
-  duration_ms: 16.277345
+  duration_ms: 18.425222
   type: 'test'
   ...
 # Subtest: planner suggestions avoid recurring event, meeting and fixed routine overlaps; focus survives elapsed wall time
 ok 4 - planner suggestions avoid recurring event, meeting and fixed routine overlaps; focus survives elapsed wall time
   ---
-  duration_ms: 1.806296
+  duration_ms: 2.690333
   type: 'test'
   ...
 # Subtest: month-end recurrence clamps correctly
 ok 5 - month-end recurrence clamps correctly
   ---
-  duration_ms: 1.986958
+  duration_ms: 3.13923
   type: 'test'
   ...
 # Subtest: leap year and weekly recurrence
 ok 6 - leap year and weekly recurrence
   ---
-  duration_ms: 0.121734
+  duration_ms: 0.17855
   type: 'test'
   ...
 # Subtest: habit streak skips rest days
 ok 7 - habit streak skips rest days
   ---
-  duration_ms: 0.350679
+  duration_ms: 0.415688
   type: 'test'
   ...
 # Subtest: goal progress links tasks
 ok 8 - goal progress links tasks
   ---
-  duration_ms: 0.76201
+  duration_ms: 0.571463
   type: 'test'
   ...
 # Subtest: XP does not double count habit check-ins on same day
 ok 9 - XP does not double count habit check-ins on same day
   ---
-  duration_ms: 0.210167
+  duration_ms: 0.28473
   type: 'test'
   ...
 # Subtest: question frequency is per paper not per duplicate line
 ok 10 - question frequency is per paper not per duplicate line
   ---
-  duration_ms: 1.069764
+  duration_ms: 1.676912
   type: 'test'
   ...
 # Subtest: account transfer balances
 ok 11 - account transfer balances
   ---
-  duration_ms: 0.190418
+  duration_ms: 0.222446
   type: 'test'
   ...
 # Subtest: GPS distance and angle
 ok 12 - GPS distance and angle
   ---
-  duration_ms: 0.210036
+  duration_ms: 0.366052
   type: 'test'
   ...
 # Subtest: quest progression requires successful recovered day
 ok 13 - quest progression requires successful recovered day
   ---
-  duration_ms: 6.402951
+  duration_ms: 12.825777
   type: 'test'
   ...
 # Subtest: UPI parsing validates scheme, currency and amounts
 ok 14 - UPI parsing validates scheme, currency and amounts
   ---
-  duration_ms: 1.288114
+  duration_ms: 1.865417
   type: 'test'
   ...
-# (node:4534) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:7026) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: health and PWA static files
 ok 15 - health and PWA static files
   ---
-  duration_ms: 57.77645
+  duration_ms: 56.23829
   type: 'test'
   ...
 # Subtest: register accounts and persist authenticated cookie
 ok 16 - register accounts and persist authenticated cookie
   ---
-  duration_ms: 345.111225
+  duration_ms: 378.242043
   type: 'test'
   ...
 # Subtest: identity login, privacy, customization and session controls
 ok 17 - identity login, privacy, customization and session controls
   ---
-  duration_ms: 260.764616
+  duration_ms: 245.703313
   type: 'test'
   ...
 # Subtest: owner isolation, linked goals, optimistic revision, task dependency
 ok 18 - owner isolation, linked goals, optimistic revision, task dependency
   ---
-  duration_ms: 16.338663
+  duration_ms: 17.821491
   type: 'test'
   ...
 # Subtest: invalid events and cross-origin writes rejected
 ok 19 - invalid events and cross-origin writes rejected
   ---
-  duration_ms: 5.589474
+  duration_ms: 4.045659
   type: 'test'
   ...
 # Subtest: academic subjects, finance transfer, health records
 ok 20 - academic subjects, finance transfer, health records
   ---
-  duration_ms: 15.418253
+  duration_ms: 14.266863
   type: 'test'
   ...
 # Subtest: cloud uploads, sharing, revocation and unrelated account protection
 ok 21 - cloud uploads, sharing, revocation and unrelated account protection
   ---
-  duration_ms: 8.149176
+  duration_ms: 7.120963
   type: 'test'
   ...
 # Subtest: direct messaging and user blocking
 ok 22 - direct messaging and user blocking
   ---
-  duration_ms: 10.775138
+  duration_ms: 12.582639
   type: 'test'
   ...
 # Subtest: community membership gates messages
 ok 23 - community membership gates messages
   ---
-  duration_ms: 10.718192
+  duration_ms: 5.788401
   type: 'test'
   ...
 # Subtest: meeting signaling access restricted to participants
 ok 24 - meeting signaling access restricted to participants
   ---
-  duration_ms: 8.2579
+  duration_ms: 4.7347
   type: 'test'
   ...
 # Subtest: free marketplace purchase grants file access; paid checkout blocked
 ok 25 - free marketplace purchase grants file access; paid checkout blocked
   ---
-  duration_ms: 7.810294
+  duration_ms: 6.33749
   type: 'test'
   ...
 # Subtest: read-only API keys scoped to owner and revocable
 ok 26 - read-only API keys scoped to owner and revocable
   ---
-  duration_ms: 7.62236
+  duration_ms: 9.548258
   type: 'test'
   ...
 # Subtest: AI disabled without credentials; admin is restricted
 ok 27 - AI disabled without credentials; admin is restricted
   ---
-  duration_ms: 7.00579
+  duration_ms: 8.254573
   type: 'test'
   ...
 # Subtest: trash, restoration, export and logout
 ok 28 - trash, restoration, export and logout
   ---
-  duration_ms: 9.075254
+  duration_ms: 6.906419
   type: 'test'
   ...
 # Subtest: note version snapshots are private and recoverable
 ok 29 - note version snapshots are private and recoverable
   ---
-  duration_ms: 4.080737
+  duration_ms: 4.196747
   type: 'test'
   ...
 # Subtest: administrator bootstrap works with registration closed and role persists
 ok 30 - administrator bootstrap works with registration closed and role persists
   ---
-  duration_ms: 98.776487
+  duration_ms: 81.204629
   type: 'test'
   ...
 # Subtest: Task Matrix: checklist persistence, date validation, prerequisites and transactional recurring completion
 ok 31 - Task Matrix: checklist persistence, date validation, prerequisites and transactional recurring completion
   ---
-  duration_ms: 23.845158
+  duration_ms: 23.44364
   type: 'test'
   ...
 # Subtest: Alpha.4: holiday events, custom habit validation, owner-scoped atomic daily total, legacy note retention
 ok 32 - Alpha.4: holiday events, custom habit validation, owner-scoped atomic daily total, legacy note retention
   ---
-  duration_ms: 20.25369
+  duration_ms: 19.635731
   type: 'test'
   ...
-# (node:4565) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# Subtest: Alpha.6 focus retries are idempotent and journal/planner records persist privately
+ok 33 - Alpha.6 focus retries are idempotent and journal/planner records persist privately
+  ---
+  duration_ms: 23.486223
+  type: 'test'
+  ...
+# (node:7057) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: additive migration preserves old account, record and active session; migration is repeatable
-ok 33 - additive migration preserves old account, record and active session; migration is repeatable
+ok 34 - additive migration preserves old account, record and active session; migration is repeatable
   ---
-  duration_ms: 179.540587
+  duration_ms: 195.915814
   type: 'test'
   ...
 # Subtest: branded email integration creates hashed, expiring, single-use tokens; reset invalidates sessions
-ok 34 - branded email integration creates hashed, expiring, single-use tokens; reset invalidates sessions
+ok 35 - branded email integration creates hashed, expiring, single-use tokens; reset invalidates sessions
   ---
-  duration_ms: 419.817445
+  duration_ms: 441.315188
+  type: 'test'
+  ...
+# Subtest: life analytics aggregates actual date range, excludes break minutes, computes ratios and exports no private journal text
+ok 36 - life analytics aggregates actual date range, excludes break minutes, computes ratios and exports no private journal text
+  ---
+  duration_ms: 1.712195
+  type: 'test'
+  ...
+# Subtest: achievements use unique daily habit totals, exclude breaks and duplicate journal dates, and recalculate from saved records
+ok 37 - achievements use unique daily habit totals, exclude breaks and duplicate journal dates, and recalculate from saved records
+  ---
+  duration_ms: 2.279512
   type: 'test'
   ...
 # Subtest: Chronos month-end recurrence, multiday, and regional holiday reference
-ok 35 - Chronos month-end recurrence, multiday, and regional holiday reference
+ok 38 - Chronos month-end recurrence, multiday, and regional holiday reference
   ---
-  duration_ms: 3.429966
+  duration_ms: 1.217678
   type: 'test'
   ...
 # Subtest: Chronos agenda combines saved product records and personal holidays
-ok 36 - Chronos agenda combines saved product records and personal holidays
+ok 39 - Chronos agenda combines saved product records and personal holidays
   ---
-  duration_ms: 9.008162
+  duration_ms: 6.956094
   type: 'test'
   ...
 # Subtest: ICS local/all-day round trip and unsupported timezone/recurrence rejected
-ok 37 - ICS local/all-day round trip and unsupported timezone/recurrence rejected
+ok 40 - ICS local/all-day round trip and unsupported timezone/recurrence rejected
   ---
-  duration_ms: 2.416607
+  duration_ms: 1.347044
   type: 'test'
   ...
 # Subtest: Custom habits respect start and selected days; longest streak and goal progress modes
-ok 38 - Custom habits respect start and selected days; longest streak and goal progress modes
+ok 41 - Custom habits respect start and selected days; longest streak and goal progress modes
   ---
-  duration_ms: 2.079969
+  duration_ms: 1.067311
   type: 'test'
   ...
-# (node:4587) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:7090) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: PostgreSQL adapter initializes schema and supports account/record HTTP round trip
-ok 39 - PostgreSQL adapter initializes schema and supports account/record HTTP round trip # SKIP
+ok 42 - PostgreSQL adapter initializes schema and supports account/record HTTP round trip # SKIP
   ---
-  duration_ms: 0.726126
+  duration_ms: 0.867039
   type: 'test'
   ...
 # Constructed 83 product screens
 # Subtest: all registered product screens construct with empty records
-ok 40 - all registered product screens construct with empty records
+ok 43 - all registered product screens construct with empty records
   ---
-  duration_ms: 103.454637
+  duration_ms: 103.657463
   type: 'test'
   ...
 # Subtest: super-app home, directory, Money, Connect, activity, and route parents construct
-ok 41 - super-app home, directory, Money, Connect, activity, and route parents construct
+ok 44 - super-app home, directory, Money, Connect, activity, and route parents construct
   ---
-  duration_ms: 1.856661
+  duration_ms: 2.23202
   type: 'test'
   ...
 # Subtest: Task Matrix renders populated legacy and completed checklists
-ok 42 - Task Matrix renders populated legacy and completed checklists
+ok 45 - Task Matrix renders populated legacy and completed checklists
   ---
-  duration_ms: 1.682669
+  duration_ms: 1.626015
   type: 'test'
   ...
 # Subtest: Alpha.4 planning screens render saved data and retire notes from navigation
-ok 43 - Alpha.4 planning screens render saved data and retire notes from navigation
+ok 46 - Alpha.4 planning screens render saved data and retire notes from navigation
   ---
-  duration_ms: 8.017677
+  duration_ms: 8.196636
+  type: 'test'
+  ...
+# Subtest: Alpha.6 productivity and insight screens construct with populated records
+ok 47 - Alpha.6 productivity and insight screens construct with populated records
+  ---
+  duration_ms: 7.135004
   type: 'test'
   ...
 # Subtest: task checklist reads legacy text and round-trips completed items
-ok 44 - task checklist reads legacy text and round-trips completed items
+ok 48 - task checklist reads legacy text and round-trips completed items
   ---
-  duration_ms: 1.342065
+  duration_ms: 1.308656
   type: 'test'
   ...
 # Subtest: task views distinguish scheduled, overdue, completed and unscheduled records
-ok 45 - task views distinguish scheduled, overdue, completed and unscheduled records
+ok 49 - task views distinguish scheduled, overdue, completed and unscheduled records
   ---
-  duration_ms: 6.982075
+  duration_ms: 6.418412
   type: 'test'
   ...
-1..45
-# tests 45
+1..49
+# tests 49
 # suites 0
-# pass 44
+# pass 48
 # fail 0
 # cancelled 0
 # skipped 1
 # todo 0
-# duration_ms 1014.811282
-
-Local npm registry DNS unavailable. Web Push delivery mocked; actual library installation, browser delivery, and PostgreSQL integration not verified.
+# duration_ms 1043.043821

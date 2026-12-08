@@ -47,6 +47,9 @@ async function checked(db, owner, kind, input, id) {
         const logs = (await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0', [owner, kind])).rows;
         assert(!logs.some(r => r.id !== id && JSON.parse(r.data).quest === data.quest && JSON.parse(r.data).date === data.date), 'Quest day already recorded', 409);
     }
+    if (['lo.focus','lo.journal','lo.plans'].includes(kind)) {
+        const date=new Date(data.date+'T00:00:00Z');assert(Number.isFinite(+date)&&date.toISOString().slice(0,10)===data.date,'Invalid calendar date');
+    }
     if (kind === 'lo.plans'||kind==='lo.routines'){
         assert(/^([01]\d|2[0-3]):[0-5]\d$/.test(data.start), 'Use HH:MM');
         const [h,m]=data.start.split(':').map(Number);assert(h*60+m+data.minutes<=1440,'Block must end by midnight');
@@ -118,8 +121,22 @@ async function habitCheckin(db,owner,b){
         return {ok:true};
     });
 }
+// A timer session can be safely retried after network failure or from another tab.
+async function saveFocusSession(db,owner,b){
+    assert(typeof b.sessionId==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.sessionId),'Invalid focus session ID');
+    const hash=digest('nova-focus-v1:'+owner+':'+b.sessionId.toLowerCase()).slice(0,32),id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
+    return db.transaction(async tx=>{
+        const user=(await tx.query('SELECT id FROM nx2_users WHERE id=?'+(tx.dialect==='postgres'?' FOR UPDATE':''),[owner])).rows[0];assert(user,'Account not found',404);
+        const existing=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,'lo.focus'])).rows[0];if(existing){assert(!existing.deleted,'This session was moved to trash',409);return parseRow(existing);}
+        const data=await checked(tx,owner,'lo.focus',b.data,id),stamp=now();
+        const count=await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner]);assert(Number(count.rows[0].n)<5000,'Record quota reached',409);
+        await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[id,owner,'lo.focus',JSON.stringify(data),stamp,stamp]);
+        return {id,kind:'lo.focus',...data,created:stamp,updated:stamp,revision:0,deleted:false};
+    });
+}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
+    if(path==='/api/life/focus-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body()));
     if(path==='/api/life/habit-checkin'&&method==='POST')return send(await habitCheckin(db,user.id,await body()));
     if (path === '/api/schemas' && method === 'GET')
         return send(schemas);

@@ -21,6 +21,11 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
         // Completion is maintained by the server, not an editable date field.
         fieldLayout=box(el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'More options · checklist, repeat, project & links'),el('div',{class:'form-grid'},...fieldEntries.filter(([k])=>!basic.includes(k)&&k!=='completed').map(([k])=>byKey[k]))));
     }
+    if(kind==='lo.journal'){
+        const basic=['title','date','mood','energy','body'];const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));
+        fieldLayout=el('div',{class:'stack journal-editor'},el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'Optional reflection · gratitude, lessons, achievements & attachments'),el('div',{class:'form-grid'},...fieldEntries.filter(([k])=>!basic.includes(k)).map(([k])=>byKey[k]))));
+        controls.date.max=today();
+    }
     const form = el('form', {}, fieldLayout, el('button', { type: 'submit', class: 'btn primary' }, existing ? 'Save changes' : 'Create'));
     const dialog = modal(`${existing ? 'Edit' : 'New'} · ${schema.label}`, form);
     form.addEventListener('submit', async (e) => { e.preventDefault(); const save = form.querySelector('button'); save.disabled = true; try {

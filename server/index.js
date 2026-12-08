@@ -16,6 +16,7 @@ import developer, { externalApi } from './products/developer/routes.js';
 import ai from './products/ai/routes.js';
 import account from './products/account/routes.js';
 import admin from './products/admin/routes.js';
+const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const root = fileURLToPath(new URL('../web/', import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
 const rates = new Map();
@@ -41,7 +42,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
             const url = new URL(req.url, 'http://local'), path = decodeURIComponent(url.pathname), method = req.method;
             if (path === '/health') {
                 await db.query('SELECT 1');
-                return send({ status: 'ok', database: db.dialect, version: '1.0.0-alpha.5' });
+                return send({ status: 'ok', database: db.dialect, version });
             }
             if (path.startsWith('/api/')) {
                 const ip = process.env.RENDER === 'true' ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : req.socket.remoteAddress;

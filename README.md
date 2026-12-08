@@ -1,3 +1,7 @@
+# Alpha.6 — Life OS final feature-refinement batch
+
+See [Alpha.6 release and acceptance guide](docs/ALPHA-6-LIFE-OS.md). This is an alpha build, not a production-readiness certification.
+
 # Alpha.5 update
 
 See [Alpha.5 productivity, holidays and alerts](docs/ALPHA-5-PRODUCTIVITY.md) for deployment and notification testing.
