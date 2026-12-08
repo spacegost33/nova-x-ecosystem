@@ -1,0 +1,19 @@
+# NOVA-X Learn 2 (1.0.0-learn.2)
+
+Base: NOVA-X Learn 1 complete archive. Existing Life OS, classroom and all other products remain intact.
+
+## Scope
+- Exam Center: saved subjects, syllabus and official reference URLs; previous-paper records with manually entered/extracted question text; import selected lines into the question bank; search by question/module and filter by subject; ranking uses 3 points per distinct matching saved paper and 0.5 per mark. Exact normalized matching, not semantic analysis or prediction. Same source/file identity is counted once per subject/question; separate uploads may still duplicate a paper. User-entered marks default to 5 on import and should be reviewed. Existing manually entered frequency is retained but excluded from the evidence ranking. Mastery is self-reported and practice accuracy is based on saved results, not a predicted exam score.
+- Practice Center: written self-review, four-option MCQ with stored answer key and immediate feedback, due flashcards with deck selection and spaced review. Subject filtering for written/MCQ, item limits and elapsed time for saved practice results. Old flash/mock hash routes remain available but only Practice Center appears in the service tiles. Results are personal, self-reported study history, not a secure examination system. No automatic grading of descriptive answers or automatic quiz generation.
+- Assignments: status and priority, subject, deadlines, attachments through existing NOVA Cloud, submission references and dates, optional linked Life OS task. Create the task from the assignment; when linked, displayed completion follows task status. Completing from the assignment updates both records sequentially, not atomically; if interrupted, review the task and assignment link before retrying. Deadline edits are separate, and no external institution submission is performed. Chronos includes assignment dates and avoids duplicate entries where a linked task shares the same deadline.
+- Learning Paths: four original starter paths, custom steps, individual checkmarks, target date, optional course and Mission Core goal references, next-step task creation. Older numeric completion counts become equivalent first-N checked steps when edited. Target dates appear in Chronos.
+
+No external API, dependency, new SQL table or column is required. Additive fields in existing JSON collections; existing records remain readable. No automatic PDF extraction, university syllabus scraping, populated university-wide question bank or new video catalog entries are included. Learn 1 in-site video playback retained; external stream availability depends on providers.
+
+## Deployment
+Back up Neon before update. Use existing Termux repository, not git init. Ensure clean git status and pull --ff-only; compare independent remote changes before replacing source. Extract ZIP, copy contents of NOVA-X/ into ~/NOVA-X/ preserving .git and .env, review git diff --stat and git status, commit `Learn 2: exam center, practice, assignments and learning paths`, push origin main. Render build/start commands and environment unchanged. /health should report `1.0.0-learn.2` and postgres on production. Reload tabs after deployment.
+
+## Acceptance tests
+Create a subject and exam date; add a paper with question lines; import selected questions; check matched paper evidence; add a valid MCQ and run a practice session; review a due flashcard; add an assignment with a deadline and create a linked task; mark complete and verify Task Matrix; add a path and check a milestone; verify Chronos dates; replay an existing classroom lesson.
+
+Local automated tests: 59 passed, 0 failed, 1 skipped (optional PostgreSQL). Syntax and lightweight DOM construction tests pass; real Android UI, actual video playback and production PostgreSQL remain unverified. No live deployment performed.

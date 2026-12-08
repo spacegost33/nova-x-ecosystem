@@ -4,7 +4,7 @@ import {dayAdd,scheduled,habitValue,streak,goalProgress} from '../../core/domain
 import {agendaFor,dateLabel,weekday,weekStart,monthShift,habitStats,exportEvents,importEvents,holidayName} from '../../core/life-planning-model.js';
 import {checklistItems,checklistText} from '../../core/task-model.js';
 import {holidayPanel,proposeHoliday,communityEntries} from '../../core/community-holidays.js';
-const kinds={Event:'lo.events',Task:'lo.tasks',Goal:'lo.goals',Plan:'lo.plans',Exam:'nl.subjects',Training:'nh.training',Meeting:'nm.schedule',Habit:'lo.habits',Reminder:'lo.reminders'};
+const kinds={Event:'lo.events',Task:'lo.tasks',Goal:'lo.goals',Plan:'lo.plans',Exam:'nl.subjects',Assignment:'nl.assignments','Learning path':'nl.roadmaps',Training:'nh.training',Meeting:'nm.schedule',Habit:'lo.habits',Reminder:'lo.reminders'};
 const remove=async(c,r)=>{if(confirm('Move this record to trash?')){await c.trash(r);await c.refresh();}};
 const change=async(c,r,data)=>{await c.update(r,{...r,...data});await c.refresh();};
 const reminder=(c,r,kind,due)=>recordEditor(c,'lo.reminders',null,{title:'Reminder: '+r.title,[kind]:r.id,due,repeat:'None'});
@@ -14,7 +14,7 @@ export function chronosPage(c){
  let selected=stored(c,'chronos-date',today());if(!/^\d{4}-\d{2}-\d{2}$/.test(selected))selected=today();let mode=stored(c,'chronos-view','Month');const sunday=c.get('na.preferences')[0]?.week==='Sunday';
  const defaultRegion=/^(india|in)$/i.test(c.user.country||'')||!c.user.country&&(c.user.timezone==='Asia/Kolkata'||Intl.DateTimeFormat().resolvedOptions().timeZone==='Asia/Kolkata')?'India fixed':'None';
  const region=select('Holiday calendar',[{label:'None (personal holidays only)',value:'None'},{label:'India · fixed holidays',value:'India fixed'},{label:'Bengaluru · LPSC 2026 reference',value:'Bengaluru 2026'}],stored(c,'chronos-region',defaultRegion));
- const source=select('Show',['All','Event','Holiday','Task','Goal','Plan','Exam','Training','Meeting','Habit','Reminder'],'All'),stage=box();
+ const source=select('Show',['All','Event','Holiday','Task','Goal','Plan','Exam','Assignment','Learning path','Training','Meeting','Habit','Reminder'],'All'),stage=box();
  let community={holidays:[],pending:[],prompts:[]};const communityStage=box();async function reload(){if(!c.api)return;try{const result=await c.api('/api/life/holidays');if(!Array.isArray(result?.holidays))return;const resolved=community.pending.some(p=>!result.pending?.some(x=>x.id===p.id)&&!result.holidays.some(x=>x.id===p.id));community=result;if(resolved&&c.refresh){await c.refresh();return;}communityStage.replaceChildren(...[holidayPanel(c,community,reload)].filter(Boolean));paint();}catch(e){communityStage.replaceChildren(muted('Community calendar unavailable: '+e.message));}}
  const events=d=>[...agendaFor(k=>c.get(k),d,region.input.value),...communityEntries(community,d)], filtered=d=>events(d).filter(x=>source.input.value==='All'||x.kind===source.input.value||source.input.value==='Holiday'&&x.holiday);
  const addEvent=(holiday=false)=>recordEditor(c,'lo.events',null,{start:selected+(holiday?'T00:00':'T09:00'),end:selected+(holiday?'T23:59':'T10:00'),allDay:holiday,holiday});

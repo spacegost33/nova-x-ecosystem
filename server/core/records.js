@@ -1,3 +1,4 @@
+import { normalizeQuestion,normalizeRoadmap } from '../../web/core/academic-model.js';
 import { normalizeCourse } from '../../web/core/learn-model.js';
 import ai from '../products/ai/schema.js';
 import life from '../products/life/schema.js';
@@ -65,6 +66,8 @@ async function checked(db, owner, kind, input, id) {
     if (kind === 'nf.transactions' && data.type !== 'Transfer')
         data.destination = '';
     if (kind === 'nl.courses') { try {normalizeCourse(data);}catch(e){assert(false,e.message);} assert(data.completed <= data.total, 'Completed lessons exceed total'); }
+    if (['nl.questions','nl.roadmaps'].includes(kind)){try{if(kind==='nl.questions')normalizeQuestion(data);else normalizeRoadmap(data);}catch(e){assert(false,e.message);}}
+    if (kind.startsWith('nl.')) for(const [k,f] of Object.entries(schema.fields)) if(f.type==='date'&&data[k]){const d=new Date(data[k]+'T00:00:00Z');assert(Number.isFinite(+d)&&d.toISOString().slice(0,10)===data[k],'Invalid academic date');}
     if (kind === 'nl.results')
         assert(data.correct <= data.total, 'Correct answers exceed total');
     if (kind === 'lo.tasks') {

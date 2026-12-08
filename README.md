@@ -1,3 +1,5 @@
+> **Learn 2 (1.0.0-learn.2)** — Exam Center, Practice Center, Assignments and Learning Paths. See [release notes](docs/LEARN-2.md).
+
 > **Learn 1 (1.0.0-learn.1)** — Learning Hub, Course Explorer, My Learning and in-platform Classroom. See [release notes](docs/LEARN-1.md).
 
 # Alpha.6 — Life OS final feature-refinement batch

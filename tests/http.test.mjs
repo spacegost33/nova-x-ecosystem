@@ -11,7 +11,7 @@ async function req(path, method = 'GET', data, cookie, extra = {}) { const r = a
 async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
 before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
 after(async () => await app.close());
-test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-learn.1'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-learn.2'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
 test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
     const r = await req('/api/register', 'POST', { name, email: address, username:name.toLowerCase(),phone:'+91900000000'+['Alice','Bob','Cara'].indexOf(name),dob:'2000-01-01',gender:'Prefer not to say',password:'long-password-123',confirmPassword:'long-password-123',timezone:'Asia/Kolkata' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -145,4 +145,18 @@ test('Learn 1: learner profile and lesson progress persist privately; invalid em
  const list=(await req('/api/records','GET',undefined,B)).body;const course=list.find(r=>r.id===saved.id);assert.equal(course.completed,1);assert.equal(course.resumeSeconds,90);assert.equal(list.find(r=>r.id===p.id).minutes,45);assert.ok(!(await req('/api/records','GET',undefined,C)).body.some(r=>r.id===saved.id||r.id===p.id));
  const legacy=await create('nl.courses',{title:'Legacy learning record',total:20,completed:12},B);assert.equal(legacy.completed,12);assert.equal((await req('/api/records','POST',{kind:'nl.courses',data:{title:'Invalid',lessonLines:'Bad | javascript:alert(1)'}},B)).status,400);
  const response=await fetch(base+'/');assert.match(response.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube\.com;/);assert.equal(response.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
+});
+
+test('Learn 2: academic records, MCQ validation, linked assignments and path progress',async()=>{
+ const subject=await create('nl.subjects',{title:'Operating Systems',code:'OS',exam:'2026-12-25'},B);
+ const paper=await create('nl.papers',{title:'Paper 1',subject:subject.id,questions:'What is a process?',year:2025},B);
+ const q=await create('nl.questions',{title:'What is a process?',subject:subject.id,format:'MCQ',options:'Program in execution\nFile\nFolder\nCompiler',correctOption:1},B);
+ const invalid=await req('/api/records','POST',{kind:'nl.questions',data:{title:'Bad options',subject:subject.id,format:'MCQ',options:'A\nA\nB\nC',correctOption:1}},B);assert.equal(invalid.status,400);
+ assert.equal((await req('/api/records','POST',{kind:'nl.questions',data:{title:'Cross account',subject:subject.id}},C)).status,400);
+ const task=await create('lo.tasks',{title:'Assignment task',due:'2026-12-24',project:'NOVA Learn'},B);const assignment=await create('nl.assignments',{title:'Assignment',subject:subject.id,task:task.id,due:'2026-12-24'},B);
+ assert.equal((await req('/api/records/'+assignment.id,'PATCH',{revision:0,data:{...assignment,done:true}},B)).status,200);
+ const path=await create('nl.roadmaps',{title:'Python',steps:'One\nTwo',completed:1},B);assert.equal(path.completed,1);assert.match(path.steps,/\[x\] One/);
+ const result=await create('nl.results',{title:'MCQ practice',subject:subject.id,date:'2026-12-08',mode:'MCQ',correct:2,total:3},B);assert.equal(result.correct,2);
+ assert.equal((await req('/api/records','POST',{kind:'nl.results',data:{title:'Bad score',date:'2026-12-08',correct:4,total:3}},B)).status,400);
+ const list=(await req('/api/records','GET',undefined,B)).body;assert.equal(list.find(x=>x.id===assignment.id).done,true);assert.equal(list.find(x=>x.id===q.id).correctOption,1);assert.ok(list.some(x=>x.id===paper.id));assert.ok(!(await req('/api/records','GET',undefined,C)).body.some(x=>[subject.id,q.id,path.id,assignment.id,result.id].includes(x.id)));
 });
