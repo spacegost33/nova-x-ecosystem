@@ -1,3 +1,5 @@
+> **Learn 1 (1.0.0-learn.1)** — Learning Hub, Course Explorer, My Learning and in-platform Classroom. See [release notes](docs/LEARN-1.md).
+
 # Alpha.6 — Life OS final feature-refinement batch
 
 See [Alpha.6 release and acceptance guide](docs/ALPHA-6-LIFE-OS.md). This is an alpha build, not a production-readiness certification.

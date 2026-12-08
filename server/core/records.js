@@ -1,3 +1,4 @@
+import { normalizeCourse } from '../../web/core/learn-model.js';
 import ai from '../products/ai/schema.js';
 import life from '../products/life/schema.js';
 import learn from '../products/learn/schema.js';
@@ -63,8 +64,7 @@ async function checked(db, owner, kind, input, id) {
         assert(data.destination && data.destination !== data.account, 'Transfer requires a different destination account');
     if (kind === 'nf.transactions' && data.type !== 'Transfer')
         data.destination = '';
-    if (kind === 'nl.courses')
-        assert(data.completed <= data.total, 'Completed lessons exceed total');
+    if (kind === 'nl.courses') { try {normalizeCourse(data);}catch(e){assert(false,e.message);} assert(data.completed <= data.total, 'Completed lessons exceed total'); }
     if (kind === 'nl.results')
         assert(data.correct <= data.total, 'Correct answers exceed total');
     if (kind === 'lo.tasks') {
