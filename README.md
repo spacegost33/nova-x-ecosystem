@@ -1,3 +1,7 @@
+## Finance 2 update
+
+See [Finance 2 release notes](docs/FINANCE-2.md) for financial planning and deployment.
+
 # Finance 1 update
 
 See [Finance 1 implementation and deployment](docs/FINANCE-1.md).

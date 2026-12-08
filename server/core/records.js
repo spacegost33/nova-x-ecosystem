@@ -1,3 +1,5 @@
+import {moneyValue,advanceBill} from '../../web/core/financial-planning.js';
+import {paise,rupees} from '../../web/core/finance-model.js';
 import {validDay,validAmount,categoryKey,budgetStatus,transactionKey,nextRecurringDay} from '../../web/core/finance-model.js';
 import {wallTime} from '../../web/core/reminder-model.js';
 import { normalizeQuestion,normalizeRoadmap } from '../../web/core/academic-model.js';
@@ -74,6 +76,9 @@ async function checked(db, owner, kind, input, id) {
             const rows=(await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0',[owner,kind])).rows;assert(!rows.some(r=>r.id!==id&&JSON.parse(r.data).payment===data.payment),'Manual payment already recorded in Finance',409);
         }
     }
+    const planAmounts={'nf.savings':['target','saved'],'nf.bills':['amount'],'nf.debts':['principal','outstanding'],'nf.investments':['cost','value'],'nf.planlogs':['amount','interest','before','after']};
+    if(Object.hasOwn(planAmounts,kind)){for(const k of planAmounts[kind])assert(moneyValue(data[k]),'Money fields require nonnegative amounts with up to two decimals');for(const [k,f] of Object.entries(schema.fields))if(f.type==='date'&&data[k])assert(validDay(data[k]),'Invalid financial date');}
+    if(kind==='nf.bills'&&!data.anchor)data.anchor=Number(data.due.slice(8));
     if(kind==='nf.accounts')assert(Math.abs(data.opening*100-Math.round(data.opening*100))<.0001,'Opening balance must have at most two decimal places');
     if(kind==='nf.budgets'){assert(validAmount(data.limit),'Invalid budget limit');const rows=(await db.query('SELECT id,data FROM nx2_records WHERE owner=? AND kind=? AND deleted=0',[owner,kind])).rows;assert(!rows.some(r=>{const b=JSON.parse(r.data);return r.id!==id&&categoryKey(b.category)===categoryKey(data.category)&&(b.period||'Monthly')===data.period;}),'A budget already exists for this category and period',409);}
     if (['nf.transactions','nf.recurring'].includes(kind) && data.type === 'Transfer')
@@ -168,10 +173,25 @@ async function syncBudgetAlerts(tx,owner){
 }
 export async function importFinance(db,owner,rows){assert(Array.isArray(rows)&&rows.length>=1&&rows.length<=100,'Import 1–100 transactions');return db.transaction(async tx=>{await financeLock(tx,owner);const known=new Set((await financeRows(tx,owner,'nf.transactions',true)).map(transactionKey));let added=0,skipped=0;for(const input of rows){assert(input&&typeof input==='object'&&!Array.isArray(input),'Invalid import row');const data=await checked(tx,owner,'nf.transactions',{...input,payment:'',receipt:''},'');const key=transactionKey(data);if(known.has(key)){skipped++;continue;}await createRecord(tx,owner,'nf.transactions',data);known.add(key);added++;}await syncBudgetAlerts(tx,owner);return {added,skipped};});}
 export async function postRecurring(db,owner,b){return db.transaction(async tx=>{await financeLock(tx,owner);const rule=(await financeRows(tx,owner,'nf.recurring')).find(r=>r.id===b.id);assert(rule,'Template not found',404);assert(rule.revision===b.revision,'Template changed; refresh',409);assert(!rule.paused,'Template is paused');const zone=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC';assert(rule.nextDue<=wallTime(new Date(),zone).slice(0,10),'Occurrence is not due');const created=await createRecord(tx,owner,'nf.transactions',{...rule,date:rule.nextDue});const nextDue=nextRecurringDay(rule.nextDue,rule.repeat);const {title,type,amount,repeat,account,destination,category,notes,paused}=rule;const data=await checked(tx,owner,'nf.recurring',{title,type,amount,repeat,account,destination,category,notes,paused,nextDue},rule.id);await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1 WHERE id=? AND owner=?',[JSON.stringify(data),now(),rule.id,owner]);await syncBudgetAlerts(tx,owner);return {created,nextDue};});}
+// Planning actions are owner-serialized, revision checked, and logged in the same transaction.
+export async function financePlanAction(db,owner,b){return db.transaction(async tx=>{
+    await financeLock(tx,owner);const allowed={deposit:'nf.savings',withdraw:'nf.savings',payBill:'nf.bills',repay:'nf.debts',valuation:'nf.investments',remind:'nf.bills'};assert(Object.hasOwn(allowed,b.action),'Unknown planning action');
+    const kind=allowed[b.action],r=(await financeRows(tx,owner,kind)).find(x=>x.id===b.id);assert(r,'Planning record not found',404);assert(r.revision===b.revision,'Record changed; refresh',409);
+    const zone=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC',day=wallTime(new Date(),zone).slice(0,10);
+    const reminderId=()=>{const h=digest('finance-bill-reminder:'+owner+':'+r.id+':'+r.due).slice(0,32);return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');};
+    if(b.action==='remind'){assert(!r.paid&&!r.paused,'Bill is paid or paused');const time=b.time||'09:00';assert(/^([01]\d|2[0-3]):[0-5]\d$/.test(time),'Invalid reminder time');const id=reminderId(),existing=(await tx.query('SELECT id FROM nx2_records WHERE id=? AND owner=?',[id,owner])).rows[0];if(existing)return {already:true};assert(Number((await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner])).rows[0].n)<5000,'Record quota reached',409);const data=await checked(tx,owner,'lo.reminders',{title:'Bill due: '+r.title.slice(0,145),due:r.due+'T'+time,repeat:'None',timezone:zone,alertType:'Reminder'},id),stamp=now();await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[id,owner,'lo.reminders',JSON.stringify(data),stamp,stamp]);return {already:false};}
+    const date=b.date||day;assert(validDay(date)&&date<=day,'Choose a valid date no later than today');let next={...r},log={title:r.title,parent:r.id,date,amount:0,interest:0,before:0,after:0,occurrence:'',transaction:''};let ledger=null;
+    if(b.action==='deposit'||b.action==='withdraw'){assert(!r.archived,'Restore this savings goal first');assert(validAmount(b.amount),'Invalid savings amount');const after=rupees(paise(r.saved)+(b.action==='deposit'?1:-1)*paise(b.amount));assert(moneyValue(after),'Withdrawal exceeds saved amount or limit');next.saved=after;Object.assign(log,{action:b.action==='deposit'?'Savings deposit':'Savings withdrawal',amount:b.amount,before:r.saved,after});}
+    if(b.action==='payBill'){assert(!r.paid&&!r.paused,'Bill is paid or paused');Object.assign(log,{action:'Bill paid',amount:r.amount,occurrence:r.due});if(r.repeat==='None')next.paid=true;else{next.due=advanceBill(r.due,r.repeat,r.anchor||Number(r.due.slice(8)));next.paid=false;}if(b.account)ledger={title:r.title,type:'Expense',amount:r.amount,date,account:b.account,category:r.category||'Utilities',notes:'Manually recorded bill payment'};const rr=(await tx.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND deleted=0',[reminderId(),owner])).rows[0];if(rr){const data=JSON.parse(rr.data);data.done=true;await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1 WHERE id=? AND owner=?',[JSON.stringify(data),now(),reminderId(),owner]);}}
+    if(b.action==='repay'){assert(validAmount(b.amount)&&b.amount<=r.outstanding,'Principal repayment exceeds outstanding debt');const interest=b.interest??0;assert(moneyValue(interest)&&moneyValue(rupees(paise(b.amount)+paise(interest))),'Invalid interest or total');next.outstanding=rupees(paise(r.outstanding)-paise(b.amount));Object.assign(log,{action:'Debt repayment',amount:b.amount,interest,before:r.outstanding,after:next.outstanding});if(b.account)ledger={title:'Debt repayment: '+r.title.slice(0,150),type:'Expense',amount:rupees(paise(b.amount)+paise(interest)),date,account:b.account,category:'Debt repayment',notes:'Principal and interest cash outflow; manually recorded'};}
+    if(b.action==='valuation'){assert(moneyValue(b.amount),'Invalid asset valuation');next.value=b.amount;next.date=date;Object.assign(log,{action:'Valuation',amount:b.amount,before:r.value,after:b.amount});}
+    const data=await checked(tx,owner,kind,next,r.id);if(ledger){const t=await createRecord(tx,owner,'nf.transactions',ledger);log.transaction=t.id;}const history=await createRecord(tx,owner,'nf.planlogs',log);const changed=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),r.id,owner,r.revision]);assert(changed.count===1,'Record changed; refresh',409);await syncBudgetAlerts(tx,owner);return {history,transaction:log.transaction};
+});}
 async function protectAccount(tx,owner,id){for(const kind of ['nf.transactions','nf.recurring'])assert(!(await financeRows(tx,owner,kind)).some(t=>t.account===id||t.destination===id),'Account has linked transactions or templates. Archive it instead.',409);}
 async function patchFinance(db,owner,id,b){return db.transaction(async tx=>{await financeLock(tx,owner);const row=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=?',[id,owner])).rows[0];assert(row,'Record not found',404);assert(b.revision===row.revision,'Record changed on another device. Refresh.',409);const deleted=b.deleted===undefined?row.deleted:b.deleted===true?1:0;if(row.kind==='nf.accounts'&&deleted)await protectAccount(tx,owner,id);const data=b.data||!deleted&&row.deleted?await checked(tx,owner,row.kind,b.data||JSON.parse(row.data),id):JSON.parse(row.data);const result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);await syncBudgetAlerts(tx,owner);});}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
+    if(path==='/api/finance/planning'&&method==='POST')return send(await financePlanAction(db,user.id,await body()));
     if(path==='/api/finance/import'&&method==='POST')return send(await importFinance(db,user.id,(await body()).rows));
     if(path==='/api/finance/post-recurring'&&method==='POST')return send(await postRecurring(db,user.id,await body()));
     if(path==='/api/life/focus-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body()));
@@ -182,6 +202,7 @@ export async function recordsRoutes(ctx) {
         return send(await listRecords(db, user.id));
     if (path === '/api/records' && method === 'POST') {
         const b = await body();
+        assert(b.kind!=='nf.planlogs','Planning history is generated by recorded actions',403);
         if(typeof b.kind==='string'&&b.kind.startsWith('nf.'))return send(await db.transaction(async tx=>{await financeLock(tx,user.id);const r=await createRecord(tx,user.id,b.kind,b.data);await syncBudgetAlerts(tx,user.id);return r;}),201);
         return send(await createRecord(db, user.id, b.kind, b.data), 201);
     }
@@ -194,6 +215,7 @@ export async function recordsRoutes(ctx) {
         return;
     const id = match[1], row = (await db.query('SELECT * FROM nx2_records WHERE id=? AND owner=?', [id, user.id])).rows[0];
     assert(row, 'Record not found', 404);
+    assert(row.kind!=='nf.planlogs','Planning history is read-only',403);
     if (method === 'PATCH') {
         const b = await body();
         if(row.kind.startsWith('nf.')){await patchFinance(db,user.id,id,b);return send({ok:true});}

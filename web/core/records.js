@@ -4,7 +4,7 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
     const schema = ctx.schemas[kind], controls = {};
     if(kind==='lo.reminders'&&(!existing||!existing.timezone)){preset={timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...preset};if(existing)existing={...existing,timezone:preset.timezone};}
     const fieldEntries = Object.entries(schema.fields);
-    const fields = fieldEntries.map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? ((kind==='lo.tasks'||kind==='lo.habits'||kind==='lo.goals'||kind.startsWith('nl.'))&&!f.required?'':today()) : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
+    const fields = fieldEntries.map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? ((kind==='lo.tasks'||kind==='lo.habits'||kind==='lo.goals'||kind.startsWith('nl.')||['nf.savings','nf.debts'].includes(kind))&&!f.required?'':today()) : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
         const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id && (f.ref!=='nf.accounts'||!x.archived||x.id===v)).map(x => [x.id, x.title]))];
         if (f.type === 'ref' && v && !opts.some(x => x[0] === v))
             opts.push([v, 'Previously linked (unavailable)']);
@@ -37,6 +37,7 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
             const toggle=()=>{byKey.destination.style.display=controls.type.value==='Transfer'?'':'none';};controls.type.onchange=toggle;toggle();
         }
     }
+    if(kind==='nf.debts'&&!existing){controls.principal.oninput=()=>{if(!controls.outstanding.dataset?.edited)controls.outstanding.value=controls.principal.value;};controls.outstanding.oninput=()=>{controls.outstanding.dataset.edited='1';};}
     if(kind==='lo.journal'){
         const basic=['title','date','mood','energy','body'];const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));
         fieldLayout=el('div',{class:'stack journal-editor'},el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'Optional reflection · gratitude, lessons, achievements & attachments'),el('div',{class:'form-grid'},...fieldEntries.filter(([k])=>!basic.includes(k)).map(([k])=>byKey[k]))));
