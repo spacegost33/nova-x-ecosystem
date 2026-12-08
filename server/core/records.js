@@ -9,7 +9,7 @@ import pay from '../products/pay/schema.js';
 import account from '../products/account/schema.js';
 import meet from '../products/meet/schema.js';
 import { validate } from './schema.js';
-import { assert, uuid, now, parseRow } from './util.js';
+import { assert, uuid, now, parseRow, digest } from './util.js';
 export const schemas = { ...life, ...learn, ...finance, ...health, ...store, ...dev, ...pay, ...account, ...meet, ...ai };
 export async function listRecords(db, owner) { return (await db.query('SELECT * FROM nx2_records WHERE owner=? ORDER BY updated DESC LIMIT 5000', [owner])).rows.map(parseRow); }
 async function checked(db, owner, kind, input, id) {
@@ -51,6 +51,8 @@ async function checked(db, owner, kind, input, id) {
     if (kind === 'nl.results')
         assert(data.correct <= data.total, 'Correct answers exceed total');
     if (kind === 'lo.tasks') {
+        for(const date of [data.start,data.due,data.completed])if(date){const parsed=new Date(date+'T00:00:00Z');assert(Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===date,'Invalid task date');}
+        assert(!data.start||!data.due||data.start<=data.due,'Start date must not be after deadline');
         if (data.status === 'Completed' && !data.completed)
             data.completed = now().slice(0, 10);
         if (data.status !== 'Completed')
@@ -58,7 +60,33 @@ async function checked(db, owner, kind, input, id) {
     }
     return data;
 }
-export async function createRecord(db, owner, kind, input) { const id = uuid(), data = await checked(db, owner, kind, input, id), stamp = now(); const count = await db.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?', [owner]); assert(Number(count.rows[0].n) < 5000, 'Record quota reached', 409); await db.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)', [id, owner, kind, JSON.stringify(data), stamp, stamp]); return { id, kind, ...data, created: stamp, updated: stamp, revision: 0, deleted: false }; }
+// Repeat dates are calendar dates, independent of server timezone.
+function repeatDate(day,repeat){const d=new Date(day+'T00:00:00Z');if(repeat==='Monthly'){const n=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(n,last));}else d.setUTCDate(d.getUTCDate()+(repeat==='Weekly'?7:1));return d.toISOString().slice(0,10);}
+function repeatId(id){const h=digest('nova-task-repeat-v1:'+id).slice(0,32);return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');}
+async function patchTask(db,owner,id,b){
+    return db.transaction(async tx=>{
+        const row=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?'+(tx.dialect==='postgres'?' FOR UPDATE':''),[id,owner,'lo.tasks'])).rows[0];
+        assert(row,'Record not found',404);assert(b.revision===row.revision,'Record changed on another device. Refresh.',409);
+        const old=JSON.parse(row.data),data=b.data?await checked(tx,owner,'lo.tasks',b.data,id):old;
+        const deleted=b.deleted===undefined?row.deleted:b.deleted===true?1:0;
+        const completed=!deleted&&!row.deleted&&old.status!=='Completed'&&data.status==='Completed';
+        if(completed&&data.dependency){const dep=(await tx.query('SELECT data,deleted FROM nx2_records WHERE id=? AND owner=? AND kind=?',[data.dependency,owner,'lo.tasks'])).rows[0];assert(dep&&!dep.deleted&&JSON.parse(dep.data).status==='Completed','Complete the linked prerequisite first',409);}
+        if(old.status==='Completed'&&data.status==='Completed')data.completed=old.completed||data.completed;
+        const stamp=now(),result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),stamp,deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);
+        if(completed&&data.recurrence!=='None'){
+            const nextId=repeatId(id),existing=(await tx.query('SELECT id FROM nx2_records WHERE id=?',[nextId])).rows[0];
+            if(!existing){
+                const count=await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner]);assert(Number(count.rows[0].n)<5000,'Record quota reached; recurring task not completed',409);
+                const due=repeatDate(data.due||data.completed||stamp.slice(0,10),data.recurrence);
+                // Keep checklist text; reset checkmarks for the new occurrence.
+                const checklist=String(data.checklist||'').replace(/^(\s*(?:[-*]\s+)?\[)[xX](\])/gm,'$1 $2');
+                const next=await checked(tx,owner,'lo.tasks',{...data,status:'Planned',due,start:'',completed:'',checklist},nextId);
+                await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[nextId,owner,'lo.tasks',JSON.stringify(next),stamp,stamp]);
+            }
+        }
+    });
+}
+export async function createRecord(db, owner, kind, input) { const id = uuid(), data = await checked(db, owner, kind, input, id), stamp = now(); if(kind==='lo.tasks'&&data.status==='Completed'&&data.dependency){const dep=(await db.query('SELECT data FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0',[data.dependency,owner,'lo.tasks'])).rows[0];assert(dep&&JSON.parse(dep.data).status==='Completed','Complete the linked prerequisite first',409);} const count = await db.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?', [owner]); assert(Number(count.rows[0].n) < 5000, 'Record quota reached', 409); await db.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)', [id, owner, kind, JSON.stringify(data), stamp, stamp]); return { id, kind, ...data, created: stamp, updated: stamp, revision: 0, deleted: false }; }
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
     if (path === '/api/schemas' && method === 'GET')
@@ -80,6 +108,7 @@ export async function recordsRoutes(ctx) {
     assert(row, 'Record not found', 404);
     if (method === 'PATCH') {
         const b = await body();
+        if(row.kind==='lo.tasks'){await patchTask(db,user.id,id,b);return send({ok:true});}
         assert(b.revision === row.revision, 'Record changed on another device. Refresh.', 409);
         const data = b.data ? await checked(db, user.id, row.kind, b.data, id) : JSON.parse(row.data);
         const deleted = b.deleted === undefined ? row.deleted : b.deleted === true ? 1 : 0;

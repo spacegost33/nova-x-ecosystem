@@ -1,3 +1,7 @@
+# NOVA-X — Alpha.3 Task Matrix refinement
+
+See [Alpha.3 update and deployment guide](docs/ALPHA-3-TASK-MATRIX.md). The Alpha.2 super-app and account instructions below remain applicable.
+
 # NOVA-X — Alpha.2 update
 
 See [Alpha.2 deployment and verification guide](docs/ALPHA-2-UPDATE.md) for the current super-app UI, migration, account system and remaining limitations. The material below documents the original alpha.1 baseline.

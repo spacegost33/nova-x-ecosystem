@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 export async function openDb() {
-    let query, close, dialect;
+    let query, close, dialect, transaction;
     if (process.env.DATABASE_URL) {
         const { Pool } = await import('pg');
         const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 10000 });
-        query = async (sql, args = []) => { let i = 0; const result = await pool.query(sql.replace(/\?/g, () => `$${++i}`), args); return { rows: result.rows, count: result.rowCount }; };
+        const pgQuery = client => async (sql, args = []) => { let i = 0; const result = await client.query(sql.replace(/\?/g, () => `$${++i}`), args); return { rows: result.rows, count: result.rowCount }; };
+        query = pgQuery(pool);
+        transaction = async work => { const client=await pool.connect(); try { await client.query('BEGIN'); const result=await work({query:pgQuery(client),dialect:'postgres'}); await client.query('COMMIT'); return result; } catch(e){await client.query('ROLLBACK');throw e;} finally{client.release();} };
         close = () => pool.end();
         dialect = 'postgres';
     }
@@ -14,9 +16,14 @@ export async function openDb() {
             throw Error('DATABASE_URL is required in production');
         const db = new DatabaseSync(process.env.SQLITE_PATH || 'nova.sqlite');
         db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
-        query = async (sql, args = []) => { const stmt = db.prepare(sql); if (/^\s*(SELECT|WITH|PRAGMA)/i.test(sql) || /RETURNING\s/i.test(sql))
+        const rawQuery = async (sql, args = []) => { const stmt = db.prepare(sql); if (/^\s*(SELECT|WITH|PRAGMA)/i.test(sql) || /RETURNING\s/i.test(sql))
             return { rows: stmt.all(...args), count: 0 }; const r = stmt.run(...args); return { rows: [], count: Number(r.changes) }; };
-        close = async () => db.close();
+        // Serialize local operations so a transaction cannot interleave with another request.
+        let queue=Promise.resolve();
+        const enqueue=work=>{const pending=queue.then(work);queue=pending.catch(()=>{});return pending;};
+        query=(...args)=>enqueue(()=>rawQuery(...args));
+        transaction=work=>enqueue(async()=>{db.exec('BEGIN IMMEDIATE');try{const result=await work({query:rawQuery,dialect:'sqlite'});db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}});
+        close = async () => {await queue;db.close();};
         dialect = 'sqlite';
     }
     const statements = [
@@ -60,5 +67,5 @@ export async function openDb() {
     await query('CREATE TABLE IF NOT EXISTS nx2_mail_tokens(token TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,kind TEXT NOT NULL,expires TEXT NOT NULL)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_session_public_id_unique ON nx2_sessions(public_id)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_mail_owner_kind_unique ON nx2_mail_tokens(owner,kind)');
-    return { query, close, dialect };
+    return { query, close, dialect, transaction };
 }

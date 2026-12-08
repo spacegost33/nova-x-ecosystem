@@ -1,7 +1,8 @@
 import { el, box, row, card, btn, muted, modal, toast, empty, pill, progress, today, download, money, link } from './ui.js';
 export function recordEditor(ctx, kind, existing = null, preset = {}) {
     const schema = ctx.schemas[kind], controls = {};
-    const fields = Object.entries(schema.fields).map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? today() : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
+    const fieldEntries = Object.entries(schema.fields);
+    const fields = fieldEntries.map(([key, f]) => { let v = existing?.[key] ?? preset[key] ?? f.default ?? (f.type === 'checkbox' ? false : f.type === 'number' ? f.min ?? 0 : f.type === 'date' ? (kind==='lo.tasks'&&!f.required?'':today()) : f.type === 'select' ? f.options[0] : ''); let n; if (f.type === 'select' || f.type === 'ref') {
         const opts = f.type === 'select' ? f.options.map(x => [x, x]) : [['', '— None —'], ...(f.ref === 'cloud.files' ? ctx.files.filter(x => x.owned).map(x => [x.id, x.name]) : ctx.get(f.ref).filter(x => x.id !== existing?.id).map(x => [x.id, x.title]))];
         if (f.type === 'ref' && v && !opts.some(x => x[0] === v))
             opts.push([v, 'Previously linked (unavailable)']);
@@ -12,10 +13,18 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
         n = el('textarea', { required: !!f.required, maxlength: f.max ?? 30000 }, v);
     else
         n = el('input', { type: f.type, value: f.type === 'checkbox' ? 'on' : v, checked: f.type === 'checkbox' ? v : undefined, required: !!f.required, min: f.type === 'number' ? f.min ?? 0 : undefined, max: f.type === 'number' ? f.max ?? 1e9 : undefined, step: f.type === 'number' ? f.integer ? '1' : 'any' : undefined, maxlength: f.type === 'text' ? f.max ?? 300 : undefined }); controls[key] = n; return el('label', { class: `${kind==='na.preferences'&&key==='accent'?'hidden-field ':''}field ${f.type === 'textarea' ? 'wide' : ''} ${f.type === 'checkbox' ? 'check-field' : ''}` }, el('span', {}, f.label), n); });
-    const form = el('form', {}, el('div', { class: 'form-grid' }, fields), el('button', { type: 'submit', class: 'btn primary' }, existing ? 'Save changes' : 'Create'));
+    let fieldLayout=el('div',{class:'form-grid'},fields);
+    if(kind==='lo.tasks'){
+        const basic=['title','due','priority','description'];
+        const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));
+        // Completion is maintained by the server, not an editable date field.
+        fieldLayout=box(el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'More options · checklist, repeat, project & links'),el('div',{class:'form-grid'},...fieldEntries.filter(([k])=>!basic.includes(k)&&k!=='completed').map(([k])=>byKey[k]))));
+    }
+    const form = el('form', {}, fieldLayout, el('button', { type: 'submit', class: 'btn primary' }, existing ? 'Save changes' : 'Create'));
     const dialog = modal(`${existing ? 'Edit' : 'New'} · ${schema.label}`, form);
     form.addEventListener('submit', async (e) => { e.preventDefault(); const save = form.querySelector('button'); save.disabled = true; try {
         const data = Object.fromEntries(Object.entries(controls).map(([k, n]) => [k, schema.fields[k].type === 'checkbox' ? n.checked : schema.fields[k].type === 'number' ? Number(n.value) : n.value]));
+        if(kind==='lo.tasks'&&data.status==='Completed'&&existing?.status!=='Completed')data.completed=today();
         if (existing)
             await ctx.update(existing, data);
         else

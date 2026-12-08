@@ -20,10 +20,13 @@ test('PostgreSQL adapter initializes schema and supports account/record HTTP rou
     assert.equal(r.status,200);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     user=(await r.json()).user;
-    const c = await fetch(origin+'/api/records',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({kind:'lo.tasks',data:{title:'PG test task'}})});
+    const c = await fetch(origin+'/api/records',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({kind:'lo.tasks',data:{title:'PG test task',due:'2026-12-08',recurrence:'Daily'}})});
     assert.equal(c.status,201);
+    const task=await c.json();
+    const complete=await fetch(origin+'/api/records/'+task.id,{method:'PATCH',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({revision:task.revision,data:{...task,status:'Completed'}})});
+    assert.equal(complete.status,200);
     const list=await (await fetch(origin+'/api/records',{headers:{Cookie:cookie}})).json();
-    assert.equal(list[0].title,'PG test task');
+    assert.equal(list.length,2);assert.equal(list.find(x=>x.id===task.id).status,'Completed');assert.equal(list.find(x=>x.id!==task.id).due,'2026-12-09');
   } finally {
     if(user) await app.db.query('DELETE FROM nx2_users WHERE id=?',[user.id]);
     await app.close();

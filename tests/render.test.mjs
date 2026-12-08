@@ -46,3 +46,11 @@ test('super-app home, directory, Money, Connect, activity, and route parents con
  assert.equal(n.parentRoute('finance','hub'),'#money/hub');assert.equal(n.parentRoute('pay','history'),'#pay/hub');assert.equal(n.parentRoute('meet','hub'),'#connect/hub');assert.equal(n.parentRoute('life','habits'),'#life/hub');
  assert.equal(n.services.filter(x=>['finance','pay','meet'].includes(x[0])).length,0);
 });
+test('Task Matrix renders populated legacy and completed checklists',async()=>{
+ const {tasksPage}=await import('../web/products/life/tasks.js');
+ const tasks=[{id:'first',title:'Study for exam',description:'Review chapter',project:'College',priority:'High',status:'Planned',due:'2026-12-08',recurrence:'Weekly',checklist:'Read chapter\n- [x] Review notes'}, {id:'second',title:'Complete task',priority:'Medium',status:'Completed',checklist:'- [x] Done'}];
+ const c={user:{id:'task-render',name:'Test'},get:k=>k==='lo.tasks'?tasks:[],records:tasks,files:[],schemas,cleanup(){},go(){},api:async()=>[]};
+ const dom=tasksPage(c);assert.ok(dom instanceof FakeNode);
+ const strings=n=>[n.textContent,...n.children.flatMap(x=>x instanceof FakeNode?strings(x):[])];
+ assert.ok(strings(dom).includes('Study for exam'));assert.ok(strings(dom).includes('Checklist · 1/2'));assert.ok(strings(dom).includes('Read chapter'));
+});

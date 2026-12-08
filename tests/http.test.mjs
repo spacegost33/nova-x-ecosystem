@@ -90,3 +90,26 @@ test('administrator bootstrap works with registration closed and role persists',
         process.env.REGISTRATION_ENABLED = 'true';
     }
 });
+
+test('Task Matrix: checklist persistence, date validation, prerequisites and transactional recurring completion',async()=>{
+ const p=await create('lo.tasks',{title:'Prerequisite'},B);
+ const t=await create('lo.tasks',{title:'Monthly review',start:'2026-12-01',due:'2026-12-31',recurrence:'Monthly',dependency:p.id,checklist:'Legacy item\n- [x] Review notes'},B);
+ const patch=(id,revision,data,cookie=B)=>req('/api/records/'+id,'PATCH',{revision,data},cookie);
+ assert.equal((await patch(t.id,0,{...t,status:'Completed'})).status,409);
+ assert.equal((await patch(t.id,0,{...t,due:'2026-02-30'})).status,400);
+ assert.equal((await patch(t.id,0,{...t,start:'2027-01-01'})).status,400);
+ assert.equal((await patch(t.id,0,{...t,checklist:'- [x] Legacy item\n- [x] Review notes'})).status,200);
+ assert.equal((await patch(t.id,1,{...t,status:'Completed'},C)).status,404);
+ assert.equal((await patch(p.id,0,{...p,status:'Completed'})).status,200);
+ const data={...t,checklist:'- [x] Legacy item\n- [x] Review notes',status:'Completed',completed:'2026-12-08'};
+ const simultaneous=await Promise.all([patch(t.id,1,data),patch(t.id,1,data)]);
+ assert.deepEqual(simultaneous.map(x=>x.status).sort(),[200,409]);
+ let list=(await req('/api/records','GET',undefined,B)).body;
+ let copies=list.filter(x=>x.title==='Monthly review');assert.equal(copies.length,2);
+ const next=copies.find(x=>x.id!==t.id);assert.equal(next.due,'2027-01-31');assert.equal(next.status,'Planned');assert.equal(next.checklist,'- [ ] Legacy item\n- [ ] Review notes');
+ const original=copies.find(x=>x.id===t.id);
+ assert.equal((await patch(t.id,original.revision,{...original,status:'Planned'})).status,200);
+ assert.equal((await patch(t.id,original.revision+1,{...original,status:'Completed'})).status,200);
+ list=(await req('/api/records','GET',undefined,B)).body;assert.equal(list.filter(x=>x.title==='Monthly review').length,2);
+ const bad=await req('/api/records','POST',{kind:'lo.tasks',data:{title:'Bad',start:'2027-01-01',due:'2026-12-01'}},B);assert.equal(bad.status,400);
+});
