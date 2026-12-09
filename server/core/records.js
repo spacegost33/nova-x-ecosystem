@@ -1,3 +1,4 @@
+import {routePoints,routeStats} from '../../web/core/activity-model.js';
 import {normalizeTax,normalizeInvoice,normalizeSplit,splitShares} from '../../web/core/finance-final.js';
 import {moneyValue,advanceBill} from '../../web/core/financial-planning.js';
 import {paise,rupees} from '../../web/core/finance-model.js';
@@ -49,6 +50,7 @@ async function checked(db, owner, kind, input, id) {
     if(kind==='lo.habits'&&data.frequency==='Custom'){
         const days=data.days.split(',').map(x=>x.trim().toLowerCase());assert(days.length&&days.every(x=>['mon','tue','wed','thu','fri','sat','sun'].includes(x)),'Use comma-separated days: Mon,Tue,Wed,Thu,Fri,Sat,Sun');
     }
+    if(kind==='nh.activities'&&data.route){const pts=routePoints(data.route);assert(pts.length>=2,'Invalid GPS route');assert(pts.every((p,i)=>!i||p.time>pts[i-1].time),'GPS timestamps must increase');}
     if (kind === 'nh.questlogs') {
         const q = (await db.query('SELECT id FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0', [data.quest, owner, 'nh.quests'])).rows[0];
         assert(q, 'Invalid quest');
@@ -149,16 +151,16 @@ async function habitCheckin(db,owner,b){
     });
 }
 // A timer session can be safely retried after network failure or from another tab.
-async function saveFocusSession(db,owner,b){
+async function saveFocusSession(db,owner,b,kind='lo.focus'){
     assert(typeof b.sessionId==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.sessionId),'Invalid focus session ID');
-    const hash=digest('nova-focus-v1:'+owner+':'+b.sessionId.toLowerCase()).slice(0,32),id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
+    const hash=digest((kind==='lo.focus'?'nova-focus-v1:':'nova-activity-v1:')+owner+':'+b.sessionId.toLowerCase()).slice(0,32),id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
     return db.transaction(async tx=>{
         const user=(await tx.query('SELECT id FROM nx2_users WHERE id=?'+(tx.dialect==='postgres'?' FOR UPDATE':''),[owner])).rows[0];assert(user,'Account not found',404);
-        const existing=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,'lo.focus'])).rows[0];if(existing){assert(!existing.deleted,'This session was moved to trash',409);return parseRow(existing);}
-        const data=await checked(tx,owner,'lo.focus',b.data,id),stamp=now();
+        const existing=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,kind])).rows[0];if(existing){assert(!existing.deleted,'This session was moved to trash',409);return parseRow(existing);}
+        const data=await checked(tx,owner,kind,b.data,id),stamp=now();if(kind==='nh.activities'){const pts=routePoints(data.route);assert(data.source==='GPS'&&pts.length>=2,'GPS activity required');data.distance=routeStats(pts).distance;assert(data.distance<=1000,'Distance exceeds limit');}
         const count=await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner]);assert(Number(count.rows[0].n)<5000,'Record quota reached',409);
-        await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[id,owner,'lo.focus',JSON.stringify(data),stamp,stamp]);
-        return {id,kind:'lo.focus',...data,created:stamp,updated:stamp,revision:0,deleted:false};
+        await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[id,owner,kind,JSON.stringify(data),stamp,stamp]);
+        return {id,kind,...data,created:stamp,updated:stamp,revision:0,deleted:false};
     });
 }
 // Serialize finance mutations by owner, so imports, duplicate checks and recurring posts cannot race.
@@ -203,6 +205,7 @@ export async function recordsRoutes(ctx) {
     if(path==='/api/finance/planning'&&method==='POST')return send(await financePlanAction(db,user.id,await body()));
     if(path==='/api/finance/import'&&method==='POST')return send(await importFinance(db,user.id,(await body()).rows));
     if(path==='/api/finance/post-recurring'&&method==='POST')return send(await postRecurring(db,user.id,await body()));
+    if(path==='/api/health/activity-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body(),'nh.activities'));
     if(path==='/api/life/focus-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body()));
     if(path==='/api/life/habit-checkin'&&method==='POST')return send(await habitCheckin(db,user.id,await body()));
     if (path === '/api/schemas' && method === 'GET')

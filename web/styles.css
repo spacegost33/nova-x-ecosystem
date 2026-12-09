@@ -36,3 +36,4 @@
 
 /* Finance 4 reporting */
 .finance-report-bar{flex:1;min-width:90px}.finance-report-bar.expense .progress span{background:#f97373}.finance-amount{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.health-active-bar:not([hidden]){padding:.6rem 1rem;background:var(--surface);border-bottom:1px solid #22c55e80;position:sticky;top:0;z-index:10}.health-active-bar[hidden]{display:none}

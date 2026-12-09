@@ -79,3 +79,6 @@ The built-in test runner exercises domain algorithms and live HTTP endpoints wit
 This is a broad working alpha, not completion of every item in the master roadmap. Real money, paid marketplace checkout, licensed payment integrations, proprietary AI training, native health APIs, continuous background GPS/steps, wearable swimming and reliable closed-app reminders are not enabled. External AI, WebRTC calls, foreground sensor/camera functions, production PostgreSQL and PWA installation require live verification. Course discovery is a curated starter library and source directory, not a full internet crawler. Supplier records and margin calculations work; supplier order dispatch and courier tracking are not integrated. Read the coverage matrix before public use.
 
 Production registration defaults to closed. Use a controlled test cohort and non-sensitive test data until security, privacy, moderation, load testing and service integrations are reviewed. No production credentials are included.
+
+### Health 1
+Activity recorder is independent of route changes in the signed-in app. Account-scoped local drafts recover paused and can be retried safely. See `docs/HEALTH-1.md` for limitations, coaching templates and the native background-tracking roadmap. No external AI API required.
