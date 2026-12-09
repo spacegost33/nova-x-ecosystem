@@ -53,6 +53,7 @@ async function checked(db, owner, kind, input, id) {
     }
     if(kind==='nh.activities'&&data.route){const pts=routePoints(data.route);assert(pts.length>=2,'Invalid GPS route');assert(pts.every((p,i)=>!i||p.time>pts[i-1].time),'GPS timestamps must increase');}
     if(kind.startsWith('nh.'))for(const [k,f] of Object.entries(schema.fields))if(f.type==='date'&&data[k])assert(validDay(data[k]),'Invalid health date');
+    if(kind==='nh.measurements'){assert(data.weight||data.height||data.waist||data.hip||data.chest,'Log at least one measurement');assert(!data.weight||data.weight>=1,'Invalid weight');assert(!data.height||data.height>=30,'Invalid height');}
     if(kind==='nh.quests'){assert(/^\s*[0-6](\s*,\s*[0-6])*\s*$/.test(data.recoveryDays)||data.recoveryDays==='', 'Rest weekdays must be comma-separated 0–6');}
     if(kind==='nh.workouts'&&data.setDetails){let sets;try{sets=parseSets(data.setDetails);}catch(e){assert(false,e.message);}data.sets=sets.length;data.reps=sets.reduce((n,s)=>n+s.reps,0);assert(data.reps<=10000,'Total repetitions exceed limit');data.weight=0;data.setDetails=sets.map(s=>`${s.reps} | ${s.weight}`).join('\n');}
     if(kind==='nh.workouts')assert(data.reps>0||data.seconds>0,'Record repetitions or duration');

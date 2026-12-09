@@ -85,3 +85,6 @@ Activity recorder is independent of route changes in the signed-in app. Account-
 
 ### Health 2
 Recovery-aware NOVA Quest, stable-cycle camera repetition counting, individual workout sets and routines, weekly training planner and rule-based coach scheduling. No new dependency or AI key. See `docs/HEALTH-2.md` for validation and limitations.
+
+### Health 3
+Nutrition labels and meal planning, hydration and sleep goals, measurement trends, wellness reporting and device readiness. See [HEALTH-3.md](docs/HEALTH-3.md). No external AI key or new SQL migration. Native background recording and device connections remain pending.
