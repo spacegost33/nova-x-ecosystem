@@ -38,6 +38,7 @@ export function recordEditor(ctx, kind, existing = null, preset = {}) {
         }
     }
     if(kind==='nf.debts'&&!existing){controls.principal.oninput=()=>{if(!controls.outstanding.dataset?.edited)controls.outstanding.value=controls.principal.value;};controls.outstanding.oninput=()=>{controls.outstanding.dataset.edited='1';};}
+    if(kind==='nh.workouts'){fieldLayout=box(el('div',{class:'notice'},'Reps means total repetitions for this record. Optionally enter individual sets as reps | weight kg, one per line. Individual sets override total reps, sets and load.'),fieldLayout);}
     if(kind==='lo.journal'){
         const basic=['title','date','mood','energy','body'];const byKey=Object.fromEntries(fieldEntries.map(([key],i)=>[key,fields[i]]));
         fieldLayout=el('div',{class:'stack journal-editor'},el('div',{class:'form-grid'},...basic.map(k=>byKey[k])),el('details',{class:'task-advanced'},el('summary',{},'Optional reflection · gratitude, lessons, achievements & attachments'),el('div',{class:'form-grid'},...fieldEntries.filter(([k])=>!basic.includes(k)).map(([k])=>byKey[k]))));

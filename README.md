@@ -82,3 +82,6 @@ Production registration defaults to closed. Use a controlled test cohort and non
 
 ### Health 1
 Activity recorder is independent of route changes in the signed-in app. Account-scoped local drafts recover paused and can be retried safely. See `docs/HEALTH-1.md` for limitations, coaching templates and the native background-tracking roadmap. No external AI API required.
+
+### Health 2
+Recovery-aware NOVA Quest, stable-cycle camera repetition counting, individual workout sets and routines, weekly training planner and rule-based coach scheduling. No new dependency or AI key. See `docs/HEALTH-2.md` for validation and limitations.

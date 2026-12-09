@@ -34,5 +34,5 @@ export function angle(a, b, c) { const u = [a.x - b.x, a.y - b.y], v = [c.x - b.
     return NaN; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / den))) * 180 / Math.PI; }
 export function questTarget(q, logs, day) { let target = q.target; for (const x of logs.filter(x => x.quest === q.id && x.date < day && x.date >= q.start).sort((a, b) => a.date.localeCompare(b.date))) {
     if (x.actual >= x.target && x.recovered)
-        target = Math.min(100000, target + Math.min(q.increment, Math.max(0.1, target * .1)));
-} return Math.round(target * 10) / 10; }
+        target = Math.min(100000, target + Math.min(q.increment, target * .1));
+} return Math.max(q.target,Math.floor((target+1e-9)*1000)/1000); }

@@ -1,0 +1,20 @@
+# Health 2 — Fitness, quests, training and coach
+
+Based on Health 1. Five feature sets; existing interface, icons and GPS recorder retained. No new dependencies, API keys, environment variables or SQL migrations. Existing JSON record store is used; new workout fields and routine collection are additive.
+
+## NOVA Quest
+- Custom exercise targets, configurable recovery weekdays, pause/resume, activity-based progress, recorded completions, XP (100 per completed check-in) and levels (one per five). History and JSON export.
+- Server calculates target and actual from account-scoped records for the current account-local date; check-in only when the target is met on an active day. Concurrent repeats return the same active log. Direct client creation and edits of quest logs are blocked. Trash is allowed, restoring logs is not. XP is not externally verified; manual workout and activity records count, and prior logs are snapshots, not revised when workouts are subsequently edited. Historical quest records remain; changes to quest configuration can affect future targets. Progression is capped at 10% of the calculated target per recovered success; fractional targets can require rounding up to the next whole rep to complete. Rest days and comfortable recovery take priority.
+
+## NOVA Motion
+- Push-ups and squats, camera and on-device MediaPipe pose landmark processing, visible joint angle and basic push-up alignment feedback. Stable extended–flexed–extended cycle with 150 ms dwell, visibility check, 600 ms rep interval, loss-of-pose reset. No medical-quality posture assessment or guaranteed count accuracy. Camera and model stopped on navigation, including when permission/model load resolves after leaving. Same-screen save retries use a session identifier; unsaved counts are not persisted across navigation/reloads. The existing external CDN/model download is required; real phone inference and camera accuracy remain untested. Other exercises are manually logged.
+
+## Workout Studio
+- Saved exercise sets, total reps, timed exercises and load × reps. Individual sets use `reps | weight kg` lines and override aggregate reps/sets/load. Bodyweight load is entered as zero; volume is external load only. Reusable routines with instructions and scheduling; screen-bound rest timer. No estimated calories or muscle quality inferred.
+
+## Training Planner and coach
+- Seven-day view, previous/next navigation, editable training sessions, completion/reopen and Life OS reminder editor. Chronos already reads training dates. Completing a plan is not a measured workout. The weekly coach supports 3–6 requested training days (beginner/recovery rules may reduce the number), general fitness/endurance/strength, equipment and available time, suitability and recovery checks. Recent activity/sleep is shown as context; logged low sleep/energy or reported poor recovery reduces sessions and duration. Plans are general healthy-adult examples, not prescriptions; medical restrictions block automatic suggestions. Recent activity volume is not used to prescribe precise workload. Meal examples retain diet preference; detailed nutrition and hydration are Health 3.
+- Week scheduling is atomic and duplicate-aware by date/title/activity (not a general calendar overlap detector), with correct dates across month/year boundaries. Individual scheduling also available. No external AI/API or coaching chat. No personal data sent to an AI provider.
+
+## Testing and remaining requirements
+- Syntax, unit, SQLite HTTP and fake-DOM construction tests; real camera/GPS, Android UI and PostgreSQL not verified. Test reps from side view and compare manual count; test lost tracking, stop and navigation, retry saves, quest check-ins and coach scheduling. Browser GPS continues through in-app navigation; native Android/iOS screen-off/background tracking remains mandatory for mobile release. See HEALTH-1.md. Rest timer and camera are intentionally screen-bound. Health 3: nutrition/diet, hydration, sleep/recovery, measurements, analytics and device readiness. Native device integrations, clinical accuracy and external AI are not delivered by this release.

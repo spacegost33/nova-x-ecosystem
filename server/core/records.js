@@ -1,3 +1,4 @@
+import {parseSets,questSummary,trainingKey} from '../../web/core/fitness-model.js';
 import {routePoints,routeStats} from '../../web/core/activity-model.js';
 import {normalizeTax,normalizeInvoice,normalizeSplit,splitShares} from '../../web/core/finance-final.js';
 import {moneyValue,advanceBill} from '../../web/core/financial-planning.js';
@@ -51,6 +52,10 @@ async function checked(db, owner, kind, input, id) {
         const days=data.days.split(',').map(x=>x.trim().toLowerCase());assert(days.length&&days.every(x=>['mon','tue','wed','thu','fri','sat','sun'].includes(x)),'Use comma-separated days: Mon,Tue,Wed,Thu,Fri,Sat,Sun');
     }
     if(kind==='nh.activities'&&data.route){const pts=routePoints(data.route);assert(pts.length>=2,'Invalid GPS route');assert(pts.every((p,i)=>!i||p.time>pts[i-1].time),'GPS timestamps must increase');}
+    if(kind.startsWith('nh.'))for(const [k,f] of Object.entries(schema.fields))if(f.type==='date'&&data[k])assert(validDay(data[k]),'Invalid health date');
+    if(kind==='nh.quests'){assert(/^\s*[0-6](\s*,\s*[0-6])*\s*$/.test(data.recoveryDays)||data.recoveryDays==='', 'Rest weekdays must be comma-separated 0–6');}
+    if(kind==='nh.workouts'&&data.setDetails){let sets;try{sets=parseSets(data.setDetails);}catch(e){assert(false,e.message);}data.sets=sets.length;data.reps=sets.reduce((n,s)=>n+s.reps,0);assert(data.reps<=10000,'Total repetitions exceed limit');data.weight=0;data.setDetails=sets.map(s=>`${s.reps} | ${s.weight}`).join('\n');}
+    if(kind==='nh.workouts')assert(data.reps>0||data.seconds>0,'Record repetitions or duration');
     if (kind === 'nh.questlogs') {
         const q = (await db.query('SELECT id FROM nx2_records WHERE id=? AND owner=? AND kind=? AND deleted=0', [data.quest, owner, 'nh.quests'])).rows[0];
         assert(q, 'Invalid quest');
@@ -153,11 +158,12 @@ async function habitCheckin(db,owner,b){
 // A timer session can be safely retried after network failure or from another tab.
 async function saveFocusSession(db,owner,b,kind='lo.focus'){
     assert(typeof b.sessionId==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.sessionId),'Invalid focus session ID');
-    const hash=digest((kind==='lo.focus'?'nova-focus-v1:':'nova-activity-v1:')+owner+':'+b.sessionId.toLowerCase()).slice(0,32),id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
+    const hash=digest((kind==='lo.focus'?'nova-focus-v1:':kind==='nh.workouts'?'nova-camera-v1:':'nova-activity-v1:')+owner+':'+b.sessionId.toLowerCase()).slice(0,32),id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
     return db.transaction(async tx=>{
         const user=(await tx.query('SELECT id FROM nx2_users WHERE id=?'+(tx.dialect==='postgres'?' FOR UPDATE':''),[owner])).rows[0];assert(user,'Account not found',404);
         const existing=(await tx.query('SELECT * FROM nx2_records WHERE id=? AND owner=? AND kind=?',[id,owner,kind])).rows[0];if(existing){assert(!existing.deleted,'This session was moved to trash',409);return parseRow(existing);}
         const data=await checked(tx,owner,kind,b.data,id),stamp=now();if(kind==='nh.activities'){const pts=routePoints(data.route);assert(data.source==='GPS'&&pts.length>=2,'GPS activity required');data.distance=routeStats(pts).distance;assert(data.distance<=1000,'Distance exceeds limit');}
+        if(kind==='nh.workouts')assert(data.source==='Camera'&&data.reps>0&&data.sets===1&&!data.setDetails,'Camera repetition session required');
         const count=await tx.query('SELECT COUNT(*) AS n FROM nx2_records WHERE owner=?',[owner]);assert(Number(count.rows[0].n)<5000,'Record quota reached',409);
         await tx.query('INSERT INTO nx2_records(id,owner,kind,data,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,0,0)',[id,owner,kind,JSON.stringify(data),stamp,stamp]);
         return {id,kind,...data,created:stamp,updated:stamp,revision:0,deleted:false};
@@ -200,11 +206,16 @@ async function patchPayment(db,owner,id,b){return db.transaction(async tx=>{
     if((await financeRows(tx,owner,'nf.transactions')).some(t=>t.payment===id))assert(!deleted&&old.amount===data.amount&&old.date===data.date&&old.direction===data.direction,'Remove the linked Finance transaction before changing amount, date or direction, or deleting this record.',409);
     const result=await tx.query('UPDATE nx2_records SET data=?,updated=?,revision=revision+1,deleted=? WHERE id=? AND owner=? AND revision=?',[JSON.stringify(data),now(),deleted,id,owner,row.revision]);assert(result.count===1,'Record changed on another device',409);
 });}
+async function questCheckin(db,owner,b){return db.transaction(async tx=>{await financeLock(tx,owner);const q=(await financeRows(tx,owner,'nh.quests')).find(x=>x.id===b.id);assert(q,'Quest not found',404);const zone=(await tx.query('SELECT timezone FROM nx2_users WHERE id=?',[owner])).rows[0]?.timezone||'UTC';const day=wallTime(new Date(),zone).slice(0,10);assert(b.date===day,'Refresh for current account date');assert(typeof b.recovered==='boolean','Confirm recovery status');const logs=await financeRows(tx,owner,'nh.questlogs');const v=questSummary(q,logs,day,await financeRows(tx,owner,'nh.activities'),await financeRows(tx,owner,'nh.workouts'));if(v.log)return v.log;assert(!v.rest,'Quest is inactive or a recovery day');assert(v.actual>=v.target,'Complete the recorded activity before check-in');return createRecord(tx,owner,'nh.questlogs',{title:q.title,quest:q.id,date:day,target:v.target,actual:v.actual,recovered:b.recovered});});}
+async function scheduleTraining(db,owner,b){assert(Array.isArray(b.rows)&&b.rows.length>0&&b.rows.length<=7,'Schedule one to seven sessions');return db.transaction(async tx=>{await financeLock(tx,owner);const keys=new Set((await financeRows(tx,owner,'nh.training')).map(trainingKey));let added=0,skipped=0;for(const row of b.rows){const data=await checked(tx,owner,'nh.training',{...row,done:false},'');assert(data.minutes>0&&data.minutes<=180,'Training duration must be 1–180 minutes');const key=trainingKey(data);if(keys.has(key)){skipped++;continue;}await createRecord(tx,owner,'nh.training',data);keys.add(key);added++;}return {added,skipped};});}
 export async function recordsRoutes(ctx) {
     const { db, user, path, method, body, send } = ctx;
     if(path==='/api/finance/planning'&&method==='POST')return send(await financePlanAction(db,user.id,await body()));
     if(path==='/api/finance/import'&&method==='POST')return send(await importFinance(db,user.id,(await body()).rows));
     if(path==='/api/finance/post-recurring'&&method==='POST')return send(await postRecurring(db,user.id,await body()));
+    if(path==='/api/health/quest-checkin'&&method==='POST')return send(await questCheckin(db,user.id,await body()));
+    if(path==='/api/health/schedule'&&method==='POST')return send(await scheduleTraining(db,user.id,await body()));
+    if(path==='/api/health/camera-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body(),'nh.workouts'));
     if(path==='/api/health/activity-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body(),'nh.activities'));
     if(path==='/api/life/focus-session'&&method==='POST')return send(await saveFocusSession(db,user.id,await body()));
     if(path==='/api/life/habit-checkin'&&method==='POST')return send(await habitCheckin(db,user.id,await body()));
@@ -214,6 +225,7 @@ export async function recordsRoutes(ctx) {
         return send(await listRecords(db, user.id));
     if (path === '/api/records' && method === 'POST') {
         const b = await body();
+        assert(b.kind!=='nh.questlogs','Quest history is generated by check-ins',403);
         assert(b.kind!=='nf.planlogs','Planning history is generated by recorded actions',403);
         if(typeof b.kind==='string'&&(b.kind.startsWith('nf.')||b.kind.startsWith('np.')))return send(await db.transaction(async tx=>{await financeLock(tx,user.id);const r=await createRecord(tx,user.id,b.kind,b.data);if(b.kind.startsWith('nf.'))await syncBudgetAlerts(tx,user.id);return r;}),201);
         return send(await createRecord(db, user.id, b.kind, b.data), 201);
@@ -230,6 +242,7 @@ export async function recordsRoutes(ctx) {
     assert(row.kind!=='nf.planlogs','Planning history is read-only',403);
     if (method === 'PATCH') {
         const b = await body();
+        if(row.kind==='nh.questlogs')assert(!b.data&&b.deleted===true,'Quest history cannot be edited or restored',403);
         if(row.kind==='np.records'){await patchPayment(db,user.id,id,b);return send({ok:true});}
         if(row.kind.startsWith('nf.')||row.kind.startsWith('np.')){await patchFinance(db,user.id,id,b);return send({ok:true});}
         if(row.kind==='lo.tasks'){await patchTask(db,user.id,id,b);return send({ok:true});}
