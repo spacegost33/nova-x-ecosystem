@@ -53,13 +53,14 @@ export async function openDb() {
     await query('CREATE INDEX IF NOT EXISTS nx2_folders_owner ON nx2_folders(owner,parent)');
     // Additive migration; preserve original identities, records and sessions.
     const additions={username:'TEXT',phone:'TEXT',dob:'TEXT',gender:'TEXT',timezone:"TEXT DEFAULT 'UTC'",address:'TEXT',occupation:'TEXT',country:'TEXT',state:'TEXT',city:'TEXT',language:'TEXT',visibility:"TEXT DEFAULT 'Private'",email_verified:'INTEGER DEFAULT 0',email_required:'INTEGER DEFAULT 0',username_changed:'TEXT',home_services:'TEXT',avatar:'TEXT'};
-    for(const [table,cols] of [['nx2_users',additions],['nx2_sessions',{device:'TEXT',public_id:'TEXT'}],['nx2_files',{folder:"TEXT DEFAULT ''",starred:'INTEGER DEFAULT 0',archived:'INTEGER DEFAULT 0'}]]){
+    for(const [table,cols] of [['nx2_users',additions],['nx2_sessions',{device:'TEXT',public_id:'TEXT'}],['nx2_files',{folder:"TEXT DEFAULT ''",starred:'INTEGER DEFAULT 0',archived:'INTEGER DEFAULT 0',updated:'TEXT'}],['nx2_folders',{starred:'INTEGER DEFAULT 0',updated:'TEXT'}]]){
       const known=dialect==='sqlite'?(await query('PRAGMA table_info('+table+')')).rows.map(x=>x.name):[];
       for(const [name,type] of Object.entries(cols)){
         if(dialect==='postgres')await query('ALTER TABLE '+table+' ADD COLUMN IF NOT EXISTS '+name+' '+type);
         else if(!known.includes(name))await query('ALTER TABLE '+table+' ADD COLUMN '+name+' '+type);
       }
     }
+    await query('CREATE TABLE IF NOT EXISTS nx2_file_access(owner TEXT NOT NULL REFERENCES nx2_users(id) ON DELETE CASCADE,file_id TEXT NOT NULL REFERENCES nx2_files(id) ON DELETE CASCADE,accessed TEXT NOT NULL,PRIMARY KEY(owner,file_id))');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_username_unique ON nx2_users(username)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS nx2_phone_unique ON nx2_users(phone)');
     // Assign separate public revocation handles, never expose session token hashes.

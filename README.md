@@ -1,3 +1,7 @@
+## Cloud 1 — file workspace refinement
+
+See [Cloud 1 release notes](docs/CLOUD-1.md). Version `1.0.0-cloud.1`. Retains Unified 1 and adds file organization, batch management, personal recent history and storage reporting.
+
 ## Unified 1 — integrated alpha update
 
 See [release notes and limitations](docs/UNIFIED-1.md). This release retains Health 3 features, adds shared responsive workspaces and refines Cloud, Connect, Meet, Store, Developer and AI. Registration/email delivery configuration is unchanged.

@@ -11,7 +11,7 @@ async function req(path, method = 'GET', data, cookie, extra = {}) { const r = a
 async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
 before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
 after(async () => await app.close());
-test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-unified.1'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-cloud.1'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
 test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
     const r = await req('/api/register', 'POST', { name, email: address, username:name.toLowerCase(),phone:'+91900000000'+['Alice','Bob','Cara'].indexOf(name),dob:'2000-01-01',gender:'Prefer not to say',password:'long-password-123',confirmPassword:'long-password-123',timezone:'Asia/Kolkata' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -195,3 +195,41 @@ test('Unified Store: cart owner isolation, duplicate protection and concurrent f
 });
 test('Unified Learn: private lesson notes use a valid owned course and lesson',async()=>{const {catalog,catalogData,courseLessons}=await import('../web/core/learn-model.js');const course=await create('nl.courses',catalogData(catalog[0]),B);const data={title:'Class notes',course:course.id,lesson:courseLessons(course)[0].key,body:'Private study note'};const note=await create('nl.lessonnotes',data,B);assert.equal(note.body,'Private study note');assert.equal((await req('/api/records','POST',{kind:'nl.lessonnotes',data},C)).status,400);assert.equal((await req('/api/records','POST',{kind:'nl.lessonnotes',data:{...data,lesson:'invalid'}},B)).status,400);});
 test('Unified Developer: issues and deployments link only to owned projects',async()=>{const project=await create('nd.projects',{title:'Project test'},B);const issue=await create('nd.issues',{title:'Fix UI',project:project.id},B);const deployment=await create('nd.deployments',{title:'Release',project:project.id,status:'Successful'},B);assert.equal(issue.status,'Open');assert.equal(deployment.status,'Successful');assert.equal((await req('/api/records','POST',{kind:'nd.issues',data:{title:'Unauthorized',project:project.id}},C)).status,400);});
+
+test('Cloud 1: folders move and star without cycles or cross-account destinations',async()=>{
+ const a=(await req('/api/cloud/folders','POST',{name:'Cloud parent'},B)).body.id;
+ const b=(await req('/api/cloud/folders','POST',{name:'Cloud child',parent:a},B)).body.id;
+ const other=(await req('/api/cloud/folders','POST',{name:'Foreign folder'},C)).body.id;
+ assert.equal((await req('/api/cloud/folders/'+a,'PATCH',{parent:b},B)).status,409);
+ assert.equal((await req('/api/cloud/folders/'+a,'PATCH',{parent:a},B)).status,409);
+ assert.equal((await req('/api/cloud/folders/'+b,'PATCH',{parent:other},B)).status,404);
+ assert.equal((await req('/api/cloud/folders/'+b,'PATCH',{parent:'',starred:true},B)).status,200);
+ const row=(await req('/api/cloud/folders','GET',undefined,B)).body.find(x=>x.id===b);assert.equal(row.parent,'');assert.equal(row.starred,1);assert.ok(row.updated);
+});
+test('Cloud 1: copies, private access history and atomic batch rollback',async()=>{
+ const f=await req('/api/files','POST',{name:'Cloud test.txt',mime:'text/plain',data:Buffer.from('private copy').toString('base64')},B);assert.equal(f.status,201);const id=f.body.id;
+ const cp=await req('/api/files/'+id+'/copy','POST',{},B);assert.equal(cp.status,201);assert.notEqual(cp.body.id,id);assert.equal((await req('/api/files/'+cp.body.id,'GET',undefined,B)).body,'private copy');
+ assert.equal((await req('/api/files/'+id+'/copy','POST',{},C)).status,404);
+ const foreign=(await req('/api/files','POST',{name:'Foreign.txt',data:'YQ=='},C)).body.id;
+ assert.equal((await req('/api/cloud/batch','POST',{ids:[id,foreign],action:'star'},B)).status,404);
+ assert.equal((await req('/api/files','GET',undefined,B)).body.find(x=>x.id===id).starred,0);
+ assert.equal((await req('/api/cloud/batch','POST',{ids:[id,cp.body.id],action:'archive'},B)).status,200);
+ assert.equal((await req('/api/cloud/batch','POST',{ids:[id,cp.body.id],action:'restore'},B)).status,200);
+ assert.equal((await req('/api/cloud/batch','POST',{ids:[id,id],action:'star'},B)).status,400);
+ assert.equal((await req('/api/files/'+id+'/share','POST',{email:'cara@example.test'},B)).status,200);
+ let cfiles=(await req('/api/files','GET',undefined,C)).body;assert.equal(cfiles.find(x=>x.id===id).accessed,null);
+ assert.equal((await req('/api/files/'+id,'GET',undefined,C)).body,'private copy');
+ cfiles=(await req('/api/files','GET',undefined,C)).body;assert.ok(cfiles.find(x=>x.id===id).accessed);
+ assert.equal((await req('/api/files','GET',undefined,B)).body.find(x=>x.id===id).accessed,null);
+ assert.equal((await req('/api/files/'+id+'/revoke','POST',{email:'cara@example.test'},B)).status,200);
+ assert.ok(!(await req('/api/files','GET',undefined,C)).body.some(x=>x.id===id));
+ assert.equal((await req('/api/files','POST',{name:'bad.txt',data:'YQ'},B)).status,400);
+});
+test('Cloud 1: files linked to store orders retain access',async()=>{
+ const f=await req('/api/files','POST',{name:'Retained product.txt',data:'YQ=='},C);assert.equal(f.status,201);const id=f.body.id;
+ const l=await req('/api/store/listings','POST',{title:'Protected product',description:'Free download',kind:'Digital',price:0,file:id},C);assert.equal(l.status,201);
+ assert.equal((await req('/api/store/orders','POST',{listing:l.body.id},B)).status,201);
+ assert.equal((await req('/api/files/'+id+'/revoke','POST',{email:'bob@example.test'},C)).status,409);
+ assert.equal((await req('/api/files/'+id,'DELETE',undefined,C)).status,409);
+ assert.equal((await req('/api/files/'+id,'GET',undefined,B)).body,'a');
+});
