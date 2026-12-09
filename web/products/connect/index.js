@@ -1,20 +1,20 @@
 import { el, box, row, card, grid, btn, h2, muted, metric, metrics, input, textarea, page, notice, empty, toast, simpleForm } from '../../core/ui.js';
-function chat(c) { const peer = input('Username or NOVA ID'), message = textarea('Message'), stage = el('div', { class: 'chatbox' }), status = muted('Enter a username or NOVA ID. New contacts must enable discovery in Account.'); let current = c.peer || '', busy = false, closed = false; async function refresh() { if (!current || busy || closed)
-    return; busy = true; try {
-    const data = await c.api('/api/connect/messages?peer=' + encodeURIComponent(current));
-    if (closed)
+function chat(c) { const conversations=box(), filter=input('Search conversations','search'); const peer = input('Username or NOVA ID'), message = textarea('Message'), stage = el('div', { class: 'chatbox' }), status = muted('Enter a username or NOVA ID. New contacts must enable discovery in Account.'); let current = c.peer || '', busy = false, closed = false; async function refresh() { if (!current || busy || closed)
+    return; busy = true; const target=current;try {
+    const data = await c.api('/api/connect/messages?peer=' + encodeURIComponent(target));
+    if (closed||current!==target)
         return;
     stage.replaceChildren(...(data.length ? data.map(m => el('div', { class: 'bubble' + (m.sender === c.user.id ? ' mine' : '') }, m.body, el('div', {}, muted(new Date(m.created).toLocaleString() + (m.sender === c.user.id && m.read_at ? ' · read' : ''))))) : [empty('No messages yet')]));
     stage.scrollTop = stage.scrollHeight;
     status.textContent = 'Connected to ' + current;
 }
 catch (e) {
-    status.textContent = e.message;
+    if(current===target)status.textContent = e.message;
 }
 finally {
-    busy = false;
-} } if(current){peer.input.value=current;c.peer='';refresh();} const interval = setInterval(refresh, 4000); c.cleanup(() => { closed = true; clearInterval(interval); }); return page('Private Chat', 'Account-to-account messages with polling and read receipts. Not end-to-end encrypted.', card(peer.node, row(btn('Open conversation', async () => { current = peer.input.value.trim(); await refresh(); }, 'primary'), btn('Block user', async () => { await c.api('/api/connect/block', 'POST', { identifier: peer.input.value }); current = ''; stage.replaceChildren(empty('Blocked')); toast('User blocked'); }), btn('Unblock', async () => { await c.api('/api/connect/block', 'POST', { identifier: peer.input.value, unblock: true }); toast('Unblocked'); })), status, stage, simpleForm([message], async () => { if (!current)
-    throw Error('Open a conversation first'); await c.api('/api/connect/messages', 'POST', { identifier: current, message: message.input.value }); message.input.value = ''; await refresh(); }, 'Send message'))); }
+    busy = false;if(!closed&&current&&current!==target)void refresh();
+} } if(current){peer.input.value=current;c.peer='';refresh();} let recent=[];function paintConversations(){const peers=new Map();for(const r of recent){const mine=r.sender===c.user.id,id=mine?r.recipient_id:r.sender_id,name=mine?r.recipient_name:r.sender_name;if(!peers.has(id))peers.set(id,{id,name,body:r.body});}conversations.replaceChildren(...[...peers.values()].filter(x=>String(x.name).toLowerCase().includes(filter.input.value.toLowerCase())).map(x=>card(btn(x.name,async()=>{current=x.id;peer.input.value=x.id;stage.replaceChildren(empty('Loading conversation…'));await refresh();},'chat-person'),muted(x.body.slice(0,80)))),...(!peers.size?[empty('No recent conversations')]:[]));}filter.input.oninput=paintConversations;async function loadConversations(){try{const r=await c.api('/api/connect/messages');if(!closed){recent=r;paintConversations();}}catch{}}void loadConversations();const interval = setInterval(()=>{void refresh();void loadConversations();}, 4000); c.cleanup(() => { closed = true; clearInterval(interval); }); return page('Messages', 'Private account-to-account messages; not end-to-end encrypted.', el('div',{class:'studio-layout connect-layout'},card(h2('Conversations'),filter.node,conversations),card(peer.node, row(btn('Open conversation', async () => { current = peer.input.value.trim(); stage.replaceChildren(empty('Loading conversation…')); await refresh(); }, 'primary'), btn('Block user', async () => { await c.api('/api/connect/block', 'POST', { identifier: peer.input.value }); current = ''; stage.replaceChildren(empty('Blocked')); toast('User blocked'); }), btn('Unblock', async () => { await c.api('/api/connect/block', 'POST', { identifier: peer.input.value, unblock: true }); toast('Unblocked'); })), status, stage, simpleForm([message], async () => { if (!current)
+    throw Error('Open a conversation first'); await c.api('/api/connect/messages', 'POST', { identifier: current, message: message.input.value }); message.input.value = ''; await refresh(); }, 'Send message')))); }
 function groups(c) { const title = input('Community name'), desc = textarea('Description'), list = box(), stage = box(); let current = null, closed = false; async function load() { const g = await c.api('/api/connect/groups'); if (closed)
     return; list.replaceChildren(...g.map(x => card(h2(x.title), muted(x.description), row(btn(x.joined ? 'Open' : 'Join', async () => { if (!x.joined)
     await c.api('/api/connect/groups/' + x.id + '/join', 'POST', {}); current = x; await posts(); await load(); }, 'primary'), x.joined ? btn('Leave', async () => { await c.api('/api/connect/groups/' + x.id + '/leave', 'POST', {}); current = null; stage.replaceChildren(); await load(); }) : null)))); } async function posts() { if (!current || closed)

@@ -1,3 +1,7 @@
+## Unified 1 — integrated alpha update
+
+See [release notes and limitations](docs/UNIFIED-1.md). This release retains Health 3 features, adds shared responsive workspaces and refines Cloud, Connect, Meet, Store, Developer and AI. Registration/email delivery configuration is unchanged.
+
 # Finance 4 — final planned NOVA Money update
 
 See [Finance 4 release notes](docs/FINANCE-4.md) for deployment, feature coverage and limitations. Version `1.0.0-finance.4`.

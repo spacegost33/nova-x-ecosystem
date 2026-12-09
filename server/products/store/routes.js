@@ -29,16 +29,14 @@ export default async function store(ctx) {
         return send((await db.query('SELECT * FROM nx2_orders WHERE buyer=? OR seller=? ORDER BY created DESC LIMIT 500', [user.id, user.id])).rows);
     if (path === '/api/store/orders' && method === 'POST') {
         const b = await body();
-        const l = (await db.query('SELECT * FROM nx2_listings WHERE id=? AND active=1', [text(b.listing, 100)])).rows[0];
-        assert(l, 'Listing unavailable', 404);
-        assert(l.owner !== user.id, 'Cannot order your own listing');
-        assert(l.kind === 'Digital' && l.price === 0 && l.file_id, 'Paid and physical checkout disabled pending payment and fulfillment integrations', 409);
-        const prior = (await db.query('SELECT id FROM nx2_orders WHERE listing=? AND buyer=?', [l.id, user.id])).rows[0];
-        if (prior)
-            return send(prior);
-        const id = uuid();
-        await db.query('INSERT INTO nx2_orders(id,buyer,seller,listing,title,price,status,tracking,created) VALUES(?,?,?,?,?,?,?,?,?)', [id, user.id, l.owner, l.id, l.title, l.price, 'Free download', '', now()]);
-        await db.query('INSERT INTO nx2_shares(file_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING', [l.file_id, user.id]);
-        return send({ id }, 201);
+        const result=await db.transaction(async q=>{
+            await q.query('UPDATE nx2_users SET name=name WHERE id=?',[user.id]);
+            const l=(await q.query('SELECT * FROM nx2_listings WHERE id=? AND active=1',[text(b.listing,100)])).rows[0];
+            assert(l,'Listing unavailable',404);assert(l.owner!==user.id,'Cannot order your own listing');
+            assert(l.kind==='Digital'&&l.price===0&&l.file_id,'Paid and physical checkout disabled pending payment and fulfillment integrations',409);
+            const prior=(await q.query('SELECT id FROM nx2_orders WHERE listing=? AND buyer=?',[l.id,user.id])).rows[0];
+            if(prior)return {id:prior.id,existing:true};
+            const id=uuid();await q.query('INSERT INTO nx2_orders(id,buyer,seller,listing,title,price,status,tracking,created) VALUES(?,?,?,?,?,?,?,?,?)',[id,user.id,l.owner,l.id,l.title,l.price,'Free download','',now()]);await q.query('INSERT INTO nx2_shares(file_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING',[l.file_id,user.id]);return {id,existing:false};
+        });return send({id:result.id},result.existing?200:201);
     }
 }
