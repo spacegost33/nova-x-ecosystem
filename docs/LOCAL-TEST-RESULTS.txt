@@ -1,7 +1,7 @@
-Store 1 / 1.0.0-store.1
+Meet 1 / 1.0.0-meet.1
 Node 22.16.0
-npm run build: 114 JavaScript files passed syntax checks
-npm test: 134 tests, 133 passed, 0 failed, 1 skipped (optional PostgreSQL)
-98 registered screens constructed using lightweight fake DOM, not real browser.
-New tests: catalog, margin, seller permissions, purchase-linked reviews, private downloads.
-No live Android/browser or Render/Neon acceptance tests performed.
+npm run build: 115 JavaScript files passed syntax checks
+npm test: 138 tests, 137 passed, 0 failed, 1 skipped (optional PostgreSQL)
+99 registered screens constructed using lightweight fake DOM, not real browser.
+New tests: invite acceptance, participant authorization, concurrent single-use join, scheduled access, decline, role-restricted signaling, cleanup, blocking.
+No live Android/browser, microphone/camera, cross-network media or Render/Neon acceptance tests performed.

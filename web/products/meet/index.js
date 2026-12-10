@@ -1,75 +1,41 @@
-import { el, box, row, card, grid, btn, h2, muted, input, page, notice, empty, toast, simpleForm } from '../../core/ui.js';
-import { recordList, recordEditor } from '../../core/records.js';
-function hub(c) { const title = input('Meeting title'), email = input('Guest username or NOVA ID'), rooms = box(), call = box(); let pc = null, stream = null, interval = null, activeRoom = null, closed = false, generation=0; function stop() { generation++; clearInterval(interval); interval = null; pc?.close(); pc = null; stream?.getTracks().forEach(t => t.stop()); stream = null; activeRoom = null; } c.cleanup(() => { closed = true; stop(); }); async function load() { const list = await c.api('/api/meet/rooms'); if (closed)
-    return; rooms.replaceChildren(card(h2('Your meetings'), ...(list.length ? list.map(r => el('div', { class: 'record' }, el('strong', {}, r.title), muted(`${r.host_name} / ${r.guest_name} · ${r.status}`), r.status === 'Open' ? row(btn('Join call', () => join(r), 'primary small'), btn('Close room', async () => { await c.api('/api/meet/rooms/' + r.id + '/close', 'POST', {}); if (activeRoom === r.id) {
-    stop();
-    call.replaceChildren();
-} await load(); }, 'small')) : null)) : [empty('No meeting rooms')]))); } async function join(r) { if (activeRoom)
-    stop(); if (!navigator.mediaDevices?.getUserMedia)
-    throw Error('Camera and microphone require a secure browser context'); const token=++generation;activeRoom = r.id; const local = el('video', { autoplay: true, muted: true, playsinline: true }), remote = el('video', { autoplay: true, playsinline: true, controls: true }), status = muted('Opening camera…'); call.replaceChildren(card(h2(r.title), el('div', { class: 'video-grid' }, local, remote), status, row(btn('Toggle microphone', () => stream?.getAudioTracks().forEach(t => t.enabled = !t.enabled)), btn('Toggle camera', () => stream?.getVideoTracks().forEach(t => t.enabled = !t.enabled)), btn('Share screen', async () => { if (!pc)
-    throw Error('Join first'); const display = await navigator.mediaDevices.getDisplayMedia({ video: true }); const track = display.getVideoTracks()[0], sender = pc.getSenders().find(s => s.track?.kind === 'video'); if (!sender) {
-    track.stop();
-    throw Error('No video sender');
-} await sender.replaceTrack(track); track.onended = () => sender.replaceTrack(stream?.getVideoTracks()[0] || null).catch(() => { }); c.cleanup(() => track.stop()); }), btn('Leave', () => { stop(); call.replaceChildren(); }, 'danger')))); try {
-    const acquired = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    if (closed||token!==generation) { acquired.getTracks().forEach(t=>t.stop()); return; }
-    stream=acquired;
-    local.srcObject = stream;
-    const config = await c.api('/api/meet/ice');
-    if(closed||token!==generation)return;
-    pc = new RTCPeerConnection(config);
-    for (const t of stream.getTracks())
-        pc.addTrack(t, stream);
-    const send = async (b) => c.api('/api/meet/rooms/' + r.id + '/signals', 'POST', b);
-    pc.onicecandidate = e => { if (e.candidate)
-        send({ type: 'candidate', candidate: e.candidate.toJSON() }).catch(e => status.textContent = e.message); };
-    pc.ontrack = e => { remote.srcObject = e.streams[0]; };
-    pc.onconnectionstatechange = () => status.textContent = 'Connection: ' + pc?.connectionState;
-    let seen = new Set(), pending = [], polling = false;
-    async function poll() { if (!pc || polling || closed || token!==generation)
-        return; polling = true; try {
-        const items = await c.api('/api/meet/rooms/' + r.id + '/signals');
-        if(closed||token!==generation)return;
-        for (const s of items) {
-            if (seen.has(s.id))
-                continue;
-            seen.add(s.id);
-            const b = s.body;
-            if (b.type === 'offer' && r.owner !== c.user.id) {
-                await pc.setRemoteDescription(b.description);
-                await pc.setLocalDescription(await pc.createAnswer());
-                await send({ type: 'answer', description: pc.localDescription.toJSON() });
-            }
-            else if (b.type === 'answer' && r.owner === c.user.id) {
-                await pc.setRemoteDescription(b.description);
-            }
-            else if (b.type === 'candidate') {
-                pending.push(b.candidate);
-            }
-            if (pc.remoteDescription) {
-                for (const x of pending)
-                    await pc.addIceCandidate(x);
-                pending = [];
-            }
-        }
+import {el,box,row,card,grid,btn,h2,muted,input,select,textarea,page,notice,empty,toast,simpleForm,metric,metrics,pill} from '../../core/ui.js';
+import {recordList,recordEditor} from '../../core/records.js';
+const endpoint=id=>'/api/meet/rooms/'+encodeURIComponent(id);
+const isActive=r=>['Invited','Open'].includes(r.status);
+const dateLabel=x=>x?new Date(x).toLocaleString():'Instant meeting';
+function calendarStart(x){const d=new Date(x);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+function workspace(c,section='hub'){
+    const rooms=box(),call=box(),detail=box(),lookup=input('Private meeting ID'),title=input('Meeting title','text','',{maxlength:120,required:true}),guest=input('Guest username or NOVA ID','text','',{required:true}),mode=select('Call type',['Video','Audio'],'Video'),schedule=input('Start time (optional, device local time)','datetime-local'),agenda=textarea('Agenda (optional)');
+    let disposed=false,list=[],session=null,joining=false,request=0;
+    function release(s){if(!s)return;s.stopped=true;clearInterval(s.timer);s.pc?.close();s.stream?.getTracks().forEach(t=>t.stop());s.display?.getTracks().forEach(t=>t.stop());if(session===s)session=null;}
+    async function closeCall(s,refresh=true){release(s);try{await c.api(endpoint(s.room.id)+'/close','POST',{});}finally{if(!disposed&&refresh){call.replaceChildren();await load();}}}
+    c.cleanup(()=>{disposed=true;const s=session;if(s){release(s);if(s.claimed)c.api(endpoint(s.room.id)+'/close','POST',{}).catch(()=>{});}});
+    async function load(){const n=++request;const data=await c.api('/api/meet/rooms');if(disposed||n!==request)return;list=data;renderRooms();}
+    async function action(r,op,data={}){await c.api(endpoint(r.id)+'/'+op,'POST',data);if(session?.room.id===r.id&&op==='close'){release(session);call.replaceChildren();}detail.replaceChildren();await load();}
+    function tile(r){const host=r.owner===c.user.id,joined=host?r.host_joined:r.guest_joined,ready=!r.scheduled_at||Date.parse(r.scheduled_at)<=Date.now()+600000;
+        return el('article',{class:'meet-room'},row(el('div',{class:'meet-avatar'},r.mode==='Audio'?'A':'V'),box(el('strong',{},r.title),muted((host?'Host · Guest: '+r.guest_name:'Invited by '+r.host_name)+' · '+(r.mode||'Video'))),pill(r.status)),muted(dateLabel(r.scheduled_at)),r.agenda?el('p',{class:'meet-agenda'},r.agenda):null,r.closed_at?muted('Ended '+dateLabel(r.closed_at)):null,
+            row(r.status==='Invited'&&!host?btn('Accept invitation',()=>action(r,'respond',{accept:true}),'primary small'):null,r.status==='Invited'&&!host?btn('Decline',()=>action(r,'respond',{accept:false}),'small'):null,
+                r.status==='Open'&&!joined&&ready?btn('Join call',()=>join(r),'primary small'):null,r.status==='Open'&&!ready?muted('Join opens 10 minutes before start'):null,r.status==='Open'&&joined?muted('Already joined · create a new room to reconnect'):null,
+                isActive(r)?btn(host?'Cancel / end':'End / cancel',()=>action(r,'close'),'small danger'):null,
+                btn('Copy meeting ID',async()=>{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable; meeting ID: '+r.id);await navigator.clipboard.writeText(r.id);toast('Private meeting ID copied');},'small'),
+                r.scheduled_at&&isActive(r)?btn('Add to Chronos',()=>recordEditor(c,'nm.schedule',null,{title:r.title,start:calendarStart(r.scheduled_at),guest:host?r.guest_name:r.host_name,agenda:r.agenda||''}),'small'):null));}
+    function renderRooms(){const rows=section==='history'?list.filter(r=>!isActive(r)):section==='schedule'?list.filter(r=>r.scheduled_at&&isActive(r)):list.filter(isActive);rooms.replaceChildren(metrics(metric('Invitations',list.filter(r=>r.status==='Invited').length),metric('Ready',list.filter(r=>r.status==='Open').length),metric('Past rooms',list.filter(r=>!isActive(r)).length)),card(h2(section==='history'?'Meeting history':section==='schedule'?'Scheduled invitations':'Invitations & active rooms'),...(rows.length?rows.map(tile):[empty('No meetings here yet')])));}
+    async function join(r){if(joining||session)throw Error('Leave the current call first');if(!globalThis.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)throw Error('WebRTC and microphone permission require a supported secure browser');joining=true;
+        const s={room:r,claimed:false,stopped:false,pc:null,stream:null,display:null,timer:null};session=s;const alive=()=>!disposed&&!s.stopped&&session===s;
+        const local=el('video',{autoplay:true,muted:true,playsInline:true}),remote=el('video',{autoplay:true,playsInline:true,controls:true}),status=el('p',{class:'meet-status','aria-live':'polite'},'Requesting device access…');
+        const mic=btn('Mute mic',()=>{const track=s.stream?.getAudioTracks()[0];if(track){track.enabled=!track.enabled;mic.textContent=track.enabled?'Mute mic':'Unmute mic';}}),camera=btn('Turn camera off',()=>{const track=s.stream?.getVideoTracks()[0];if(track){track.enabled=!track.enabled;camera.textContent=track.enabled?'Turn camera off':'Turn camera on';}});
+        const share=btn('Share screen',async()=>{if(!alive()||!s.pc)throw Error('Join first');if(s.display){s.display.getTracks().forEach(t=>t.stop());s.display=null;await s.videoSender.replaceTrack(s.stream.getVideoTracks()[0]);share.textContent='Share screen';local.srcObject=s.stream;return;}if(!navigator.mediaDevices.getDisplayMedia)throw Error('Screen sharing is not supported on this browser');const d=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});if(!alive()){d.getTracks().forEach(t=>t.stop());return;}const track=d.getVideoTracks()[0];if(!track||!s.videoSender){d.getTracks().forEach(t=>t.stop());throw Error('Video sender unavailable');}try{await s.videoSender.replaceTrack(track);}catch(e){d.getTracks().forEach(t=>t.stop());throw e;}if(!alive()){d.getTracks().forEach(t=>t.stop());return;}s.display=d;local.srcObject=d;share.textContent='Stop sharing';track.onended=()=>{if(!alive()||s.display!==d)return;s.display=null;s.videoSender.replaceTrack(s.stream.getVideoTracks()[0]).catch(e=>status.textContent=e.message);local.srcObject=s.stream;share.textContent='Share screen';};});
+        call.replaceChildren(el('section',{class:'card meet-stage'},row(box(h2(r.title),muted((r.mode||'Video')+' · private two-person room')),pill('Live workspace')),el('div',{class:'meet-video-grid'},el('div',{class:'meet-video'},local,el('span',{},'You')),el('div',{class:'meet-video'},remote,el('span',{},'Guest'))),status,row(mic,r.mode!=='Audio'?camera:null,r.mode!=='Audio'?share:null,btn('End call',()=>closeCall(s),'danger'))));
+        try{const media=await navigator.mediaDevices.getUserMedia({video:r.mode!=='Audio',audio:true});if(!alive()){media.getTracks().forEach(t=>t.stop());return;}s.stream=media;local.srcObject=media;const config=await c.api('/api/meet/ice');if(!alive())return;await c.api(endpoint(r.id)+'/join','POST',{});s.claimed=true;if(!alive()){await c.api(endpoint(r.id)+'/close','POST',{}).catch(()=>{});return;}
+            const pc=s.pc=new RTCPeerConnection(config);for(const t of media.getTracks()){const sender=pc.addTrack(t,media);if(t.kind==='video')s.videoSender=sender;}
+            const send=b=>alive()?c.api(endpoint(r.id)+'/signals','POST',b):Promise.resolve();pc.onicecandidate=e=>{if(e.candidate&&alive())send({type:'candidate',candidate:e.candidate.toJSON()}).catch(e=>{if(alive())status.textContent=e.message;});};pc.ontrack=e=>{if(alive())remote.srcObject=e.streams[0];};pc.onconnectionstatechange=()=>{if(alive())status.textContent='Connection: '+pc.connectionState;};
+            let seen=new Set(),pending=[],polling=false;async function poll(){if(!alive()||polling)return;polling=true;try{const current=await c.api(endpoint(r.id));if(!alive())return;if(current.status!=='Open'){release(s);status.textContent='Meeting ended';await load();return;}const items=await c.api(endpoint(r.id)+'/signals');if(!alive())return;for(const item of items){if(seen.has(item.id))continue;const b=item.body;if(b.type==='offer'&&r.owner!==c.user.id){await pc.setRemoteDescription(b.description);await pc.setLocalDescription(await pc.createAnswer());await send({type:'answer',description:pc.localDescription.toJSON()});}else if(b.type==='answer'&&r.owner===c.user.id){await pc.setRemoteDescription(b.description);}else if(b.type==='candidate')pending.push(b.candidate);seen.add(item.id);if(pc.remoteDescription){while(pending.length)await pc.addIceCandidate(pending.shift());}}}catch(e){if(alive()){status.textContent='Call unavailable: '+e.message;release(s);c.api(endpoint(r.id)+'/close','POST',{}).catch(()=>{});}}finally{polling=false;}}
+            if(r.owner===c.user.id){await pc.setLocalDescription(await pc.createOffer());await send({type:'offer',description:pc.localDescription.toJSON()});}if(!alive())return;status.textContent='Waiting for the other participant';s.timer=setInterval(poll,3000);await poll();
+        }catch(e){if(alive()){release(s);if(s.claimed)await c.api(endpoint(r.id)+'/close','POST',{}).catch(()=>{});status.textContent=e.message;throw e;}}finally{joining=false;}
     }
-    catch (e) {
-        status.textContent = e.message;
-    }
-    finally {
-        polling = false;
-    } }
-    interval = setInterval(poll, 2000);
-    if (r.owner === c.user.id) {
-        await pc.setLocalDescription(await pc.createOffer());
-        await send({ type: 'offer', description: pc.localDescription.toJSON() });
-    }
-    await poll();
-    status.textContent = 'Waiting for the other participant';
+    const make=card(h2('Create private invitation'),simpleForm([title,guest,mode,schedule,agenda],async()=>{const when=schedule.input.value?new Date(schedule.input.value):null;if(when&&(!Number.isFinite(+when)||+when<=Date.now()))throw Error('Choose a future start time');await c.api('/api/meet/rooms','POST',{title:title.input.value,identifier:guest.input.value,mode:mode.input.value,agenda:agenda.input.value,scheduled_at:when?when.toISOString():null});title.input.value='';guest.input.value='';agenda.input.value='';schedule.input.value='';toast('Invitation created. Guest must accept in NOVA Meet.');await load();},'Send invitation'));
+    const find=card(h2('Find a meeting'),simpleForm([lookup],async()=>{const r=await c.api(endpoint(lookup.input.value.trim()));if(!disposed)detail.replaceChildren(tile(r));},'Find private room'),detail);
+    load().catch(e=>{if(!disposed)rooms.replaceChildren(notice(e.message));});
+    return page(section==='history'?'Meeting history':section==='schedule'?'Scheduled meetings':'Meeting workspace',section==='history'?'Review past rooms and invitation outcomes.':'Invite a NOVA contact, accept a private invitation and join when ready.',notice('Experimental one-to-one calls only. No group meetings, recording, verified end-to-end identity encryption or background calling. A new room is required for reconnecting.'),section==='history'?null:el('div',{class:'meet-launch-grid'},make,find),call,rooms,btn('Refresh meetings',load),section==='schedule'?card(h2('Personal calendar & meeting notes'),muted('Add accepted invitations to Chronos manually. Personal notes do not change the shared meeting.'),recordList(c,'nm.schedule',{actions:r=>[btn('Create follow-up task',()=>recordEditor(c,'lo.tasks',null,{title:'Follow up: '+r.title,description:r.notes}),'small')]})):null);
 }
-catch (e) {
-    if(token===generation)stop();
-    status.textContent = e.message;
-    throw e;
-} } load().catch(e => toast(e.message, true)); return page('Meeting workspace', 'Start a private one-to-one room or schedule a future meeting.', grid(card(h2('New meeting'),muted('Invite a NOVA contact using the form below.')),card(h2('Scheduled meetings'),btn('Open schedule',()=>c.go('meet','schedule'),'primary'))), notice('Experimental peer-to-peer calling. Both participants must join the same new room. TURN may be necessary on restrictive networks; group calling, recording and background service are not enabled.'), card(simpleForm([title, email], async () => { await c.api('/api/meet/rooms', 'POST', { title: title.input.value, identifier: email.input.value }); await load(); }, 'Create meeting')), call, rooms, btn('Refresh rooms', load)); }
-export default { id: 'meet', code: 'NM', name: 'NOVA Meet', color: '#8b5cf6', description: 'Meet and collaborate', sections: [['hub', 'Meeting Hub', hub], ['schedule', 'Scheduled Meetings', c => page('Scheduled Meetings', 'Meeting dates and notes also appear in Chronos.', recordList(c, 'nm.schedule', { actions: r => [btn('Create follow-up task', () => recordEditor(c, 'lo.tasks', null, { title: 'Follow up: ' + r.title, description: r.notes }), 'small')] }))]] };
+export default {id:'meet',code:'NM',name:'NOVA Meet',color:'#8b5cf6',description:'Meet and collaborate',sections:[['hub','Meeting Hub',c=>workspace(c)],['schedule','Scheduled Meetings',c=>workspace(c,'schedule')],['history','Meeting History',c=>workspace(c,'history')]]};

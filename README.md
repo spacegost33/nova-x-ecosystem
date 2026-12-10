@@ -102,3 +102,6 @@ Responsive messaging workspace, conversation preferences, replies, edits, reacti
 
 ### Store 1
 Unified physical and digital catalog, category filtering, editable listings, wishlist and cart refinement, free download library, purchase-linked ratings and supplier margin estimates. See [Store 1 release notes](docs/STORE-1.md). Paid and physical checkout remain disabled.
+
+### Meet 1
+Private one-to-one meeting invitations, scheduled call rooms, audio/video mode, invitation acceptance, meeting history and revised media controls. See [Meet 1 release notes](docs/MEET-1.md) for migration and limitations. Legacy open rooms are closed during migration. Group calls, production-grade identity encryption and live device testing remain pending.
