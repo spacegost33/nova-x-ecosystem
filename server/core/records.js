@@ -1,3 +1,4 @@
+import {conversationMessages} from '../../web/core/ai-workspace.js';
 import {parseSets,questSummary,trainingKey} from '../../web/core/fitness-model.js';
 import {routePoints,routeStats} from '../../web/core/activity-model.js';
 import {normalizeTax,normalizeInvoice,normalizeSplit,splitShares} from '../../web/core/finance-final.js';
@@ -25,6 +26,8 @@ async function checked(db, owner, kind, input, id) {
     const schema = schemas[kind];
     assert(typeof kind === 'string' && Object.hasOwn(schemas, kind), 'Unknown collection', 404);
     const data = validate(schema, input);
+    if(kind==='nd.snippets'&&typeof input.code==='string')data.code=input.code;
+    if(kind==='ai.chats'){try{data.messages=JSON.stringify(conversationMessages(data.messages||'[]'));}catch(e){assert(false,'Invalid conversation JSON');}}
     if(['nf.transactions','nf.recurring'].includes(kind)&&data.type!=='Transfer')data.destination='';
     for (const [k, f] of Object.entries(schema.fields)) {
         if (f.type === 'ref' && data[k]) {

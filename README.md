@@ -1,3 +1,7 @@
+## Developer + AI 1 — latest alpha
+
+Version `1.0.0-developer-ai.1`. See [release notes and limitations](docs/DEVELOPER-AI-1.md). Retains Meet 1 and adds project-linked developer workspaces and external AI conversation tools.
+
 ## Cloud 1 — file workspace refinement
 
 See [Cloud 1 release notes](docs/CLOUD-1.md). Version `1.0.0-cloud.1`. Retains Unified 1 and adds file organization, batch management, personal recent history and storage reporting.

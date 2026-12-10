@@ -1,7 +1,21 @@
-Meet 1 / 1.0.0-meet.1
-Node 22.16.0
-npm run build: 115 JavaScript files passed syntax checks
-npm test: 138 tests, 137 passed, 0 failed, 1 skipped (optional PostgreSQL)
-99 registered screens constructed using lightweight fake DOM, not real browser.
-New tests: invite acceptance, participant authorization, concurrent single-use join, scheduled access, decline, role-restricted signaling, cleanup, blocking.
-No live Android/browser, microphone/camera, cross-network media or Render/Neon acceptance tests performed.
+Developer + AI 1 local test results
+
+> nova-x-ecosystem@1.0.0-developer-ai.1 build
+> node scripts/check.mjs
+
+118 JavaScript files passed syntax checks
+
+  duration_ms: 6.548644
+  type: 'test'
+  ...
+1..143
+# tests 143
+# suites 0
+# pass 142
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 2145.179968
+# Constructed 102 product screens
+PostgreSQL skipped; real browser and live provider untested.
