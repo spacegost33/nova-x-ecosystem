@@ -99,3 +99,6 @@ Nutrition labels and meal planning, hydration and sleep goals, measurement trend
 
 ### Connect 1
 Responsive messaging workspace, conversation preferences, replies, edits, reactions, public channels and blocked-account controls. See [Connect 1 release notes](docs/CONNECT-1.md). End-to-end encryption is not implemented.
+
+### Store 1
+Unified physical and digital catalog, category filtering, editable listings, wishlist and cart refinement, free download library, purchase-linked ratings and supplier margin estimates. See [Store 1 release notes](docs/STORE-1.md). Paid and physical checkout remain disabled.

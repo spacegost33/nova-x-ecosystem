@@ -1,5 +1,7 @@
-Connect 1 / 1.0.0-connect.1
-npm run build: 111 JavaScript files passed syntax checks.
-npm test: 130 tests, 129 passed, 0 failed, 1 optional PostgreSQL skipped.
-98 registered product screens constructed with lightweight fake DOM.
-Actual browser, mobile and production PostgreSQL testing pending.
+Store 1 / 1.0.0-store.1
+Node 22.16.0
+npm run build: 114 JavaScript files passed syntax checks
+npm test: 134 tests, 133 passed, 0 failed, 1 skipped (optional PostgreSQL)
+98 registered screens constructed using lightweight fake DOM, not real browser.
+New tests: catalog, margin, seller permissions, purchase-linked reviews, private downloads.
+No live Android/browser or Render/Neon acceptance tests performed.

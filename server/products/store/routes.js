@@ -1,42 +1,26 @@
 import { assert, text, number, uuid, now } from '../../core/util.js';
+import { categories,productKinds } from '../../../web/core/store-model.js';
+function price(v){const n=number(v,0,10000000),p=Math.round(n*100);assert(Math.abs(n*100-p)<0.000001,'Use at most two decimal places');return p;}
+function category(v){v=v??'Other';assert(categories.includes(v),'Invalid category');return v;}
+function stock(v,kind){if(kind==='Digital'||v===null||v===undefined)return null;number(v,0,1000000);assert(Number.isInteger(v),'Stock must be a whole number');return v;}
+const catalog=`SELECT l.id,l.owner,l.title,l.description,l.kind,l.price,l.active,l.created,l.category,l.stock,l.updated,u.name AS seller,(SELECT AVG(r.rating) FROM nx2_store_reviews r WHERE r.listing=l.id) AS rating,(SELECT COUNT(*) FROM nx2_store_reviews r WHERE r.listing=l.id) AS review_count FROM nx2_listings l JOIN nx2_users u ON u.id=l.owner`;
 export default async function store(ctx) {
-    const { db, user, path, method, body, send } = ctx;
-    if (path === '/api/store/listings' && method === 'GET')
-        return send((await db.query('SELECT l.id,l.owner,l.title,l.description,l.kind,l.price,l.active,l.created,u.name AS seller FROM nx2_listings l JOIN nx2_users u ON u.id=l.owner WHERE l.active=1 OR l.owner=? ORDER BY l.created DESC LIMIT 500', [user.id])).rows);
-    if (path === '/api/store/listings' && method === 'POST') {
-        const b = await body();
-        assert(['Digital', 'Dropshipping'].includes(b.kind), 'Invalid product type');
-        const p = number(b.price, 0, 10000000);
-        assert(Number.isInteger(Math.round(p * 100)), 'Invalid price');
-        let file = null;
-        if (b.kind === 'Digital') {
-            assert(typeof b.file === 'string', 'Select a digital file');
-            file = (await db.query('SELECT id FROM nx2_files WHERE id=? AND owner=?', [b.file, user.id])).rows[0]?.id;
-            assert(file, 'Upload a file in NOVA Cloud first');
-        }
-        ;
-        const id = uuid();
-        await db.query('INSERT INTO nx2_listings(id,owner,title,description,kind,price,file_id,active,created) VALUES(?,?,?,?,?,?,?,?,?)', [id, user.id, text(b.title, 160), text(b.description, 3000), b.kind, Math.round(p * 100), file, 1, now()]);
-        return send({ id }, 201);
-    }
-    const listing = path.match(/^\/api\/store\/listings\/([\w-]+)$/);
-    if (listing && method === 'PATCH') {
-        const r = await db.query('UPDATE nx2_listings SET active=? WHERE id=? AND owner=?', [(await body()).active === true ? 1 : 0, listing[1], user.id]);
-        assert(r.count, 'Listing not found', 404);
-        return send({ ok: true });
-    }
-    if (path === '/api/store/orders' && method === 'GET')
-        return send((await db.query('SELECT * FROM nx2_orders WHERE buyer=? OR seller=? ORDER BY created DESC LIMIT 500', [user.id, user.id])).rows);
-    if (path === '/api/store/orders' && method === 'POST') {
-        const b = await body();
-        const result=await db.transaction(async q=>{
-            await q.query('UPDATE nx2_users SET name=name WHERE id=?',[user.id]);
-            const l=(await q.query('SELECT * FROM nx2_listings WHERE id=? AND active=1',[text(b.listing,100)])).rows[0];
-            assert(l,'Listing unavailable',404);assert(l.owner!==user.id,'Cannot order your own listing');
-            assert(l.kind==='Digital'&&l.price===0&&l.file_id,'Paid and physical checkout disabled pending payment and fulfillment integrations',409);
-            const prior=(await q.query('SELECT id FROM nx2_orders WHERE listing=? AND buyer=?',[l.id,user.id])).rows[0];
-            if(prior)return {id:prior.id,existing:true};
-            const id=uuid();await q.query('INSERT INTO nx2_orders(id,buyer,seller,listing,title,price,status,tracking,created) VALUES(?,?,?,?,?,?,?,?,?)',[id,user.id,l.owner,l.id,l.title,l.price,'Free download','',now()]);await q.query('INSERT INTO nx2_shares(file_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING',[l.file_id,user.id]);return {id,existing:false};
-        });return send({id:result.id},result.existing?200:201);
-    }
+ const {db,user,path,method,body,send}=ctx;
+ if(path==='/api/store/listings'&&method==='GET')return send((await db.query(catalog+' WHERE l.active=1 OR l.owner=? ORDER BY l.created DESC LIMIT 500',[user.id])).rows);
+ if(path==='/api/store/listings'&&method==='POST'){
+  const b=await body();assert(productKinds.includes(b.kind),'Invalid product type');const p=price(b.price),cat=category(b.category),qty=stock(b.stock,b.kind),title=text(b.title,160),desc=text(b.description,3000),id=uuid();
+  await db.transaction(async q=>{await q.query('UPDATE nx2_users SET name=name WHERE id=?',[user.id]);let file=null;if(b.kind==='Digital'){assert(typeof b.file==='string','Select a digital file');file=(await q.query('SELECT id FROM nx2_files WHERE id=? AND owner=?',[b.file,user.id])).rows[0]?.id;assert(file,'Upload a file in NOVA Cloud first');}await q.query('INSERT INTO nx2_listings(id,owner,title,description,kind,price,file_id,active,created,category,stock,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[id,user.id,title,desc,b.kind,p,file,1,now(),cat,qty,now()]);});return send({id},201);
+ }
+ const reviews=path.match(/^\/api\/store\/listings\/([\w-]+)\/reviews$/);
+ if(reviews){const id=reviews[1];const l=(await db.query('SELECT id,owner,active FROM nx2_listings WHERE id=?',[id])).rows[0];assert(l&&(l.active===1||l.owner===user.id),'Listing unavailable',404);
+  if(method==='GET')return send((await db.query('SELECT rating,body,updated,CASE WHEN buyer=? THEN 1 ELSE 0 END AS mine FROM nx2_store_reviews WHERE listing=? ORDER BY updated DESC LIMIT 100',[user.id,id])).rows);
+  if(method==='POST'){const b=await body();number(b.rating,1,5);assert(Number.isInteger(b.rating),'Rating must be a whole number');const comment=text(b.body??'',1000,false);const order=(await db.query('SELECT id FROM nx2_orders WHERE listing=? AND buyer=? AND status=?',[id,user.id,'Free download'])).rows[0];assert(order,'Only buyers with a recorded free download can review',403);await db.query('INSERT INTO nx2_store_reviews(listing,buyer,rating,body,updated) VALUES(?,?,?,?,?) ON CONFLICT(listing,buyer) DO UPDATE SET rating=excluded.rating,body=excluded.body,updated=excluded.updated',[id,user.id,b.rating,comment,now()]);return send({ok:true});}
+  if(method==='DELETE'){await db.query('DELETE FROM nx2_store_reviews WHERE listing=? AND buyer=?',[id,user.id]);return send({ok:true});}
+ }
+ const listing=path.match(/^\/api\/store\/listings\/([\w-]+)$/);
+ if(listing&&method==='PATCH'){const b=await body();await db.transaction(async q=>{await q.query('UPDATE nx2_users SET name=name WHERE id=?',[user.id]);const l=(await q.query('SELECT * FROM nx2_listings WHERE id=? AND owner=?',[listing[1],user.id])).rows[0];assert(l,'Listing not found',404);if(b.active!==undefined)assert(typeof b.active==='boolean','Invalid listing status');assert(b.file===undefined&&b.kind===undefined,'Product type and digital file cannot be changed');await q.query('UPDATE nx2_listings SET title=?,description=?,price=?,category=?,stock=?,active=?,updated=? WHERE id=? AND owner=?',[b.title===undefined?l.title:text(b.title,160),b.description===undefined?l.description:text(b.description,3000),b.price===undefined?l.price:price(b.price),b.category===undefined?l.category:category(b.category),b.stock===undefined?l.stock:stock(b.stock,l.kind),b.active===undefined?l.active:Number(b.active),now(),l.id,user.id]);});return send({ok:true});}
+ if(path==='/api/store/orders'&&method==='GET')return send((await db.query('SELECT o.*, CASE WHEN o.buyer=? THEN l.file_id ELSE NULL END AS download_file FROM nx2_orders o LEFT JOIN nx2_listings l ON l.id=o.listing WHERE o.buyer=? OR o.seller=? ORDER BY o.created DESC LIMIT 500',[user.id,user.id,user.id])).rows);
+ if(path==='/api/store/orders'&&method==='POST'){
+  const b=await body();const result=await db.transaction(async q=>{await q.query('UPDATE nx2_users SET name=name WHERE id=?',[user.id]);const l=(await q.query('SELECT * FROM nx2_listings WHERE id=? AND active=1',[text(b.listing,100)])).rows[0];assert(l,'Listing unavailable',404);assert(l.owner!==user.id,'Cannot order your own listing');const prior=(await q.query('SELECT id FROM nx2_orders WHERE listing=? AND buyer=?',[l.id,user.id])).rows[0];if(prior)return {id:prior.id,existing:true};assert(l.kind==='Digital'&&l.price===0&&l.file_id,'Paid and physical checkout disabled pending payment and fulfillment integrations',409);const id=uuid();await q.query('INSERT INTO nx2_orders(id,buyer,seller,listing,title,price,status,tracking,created) VALUES(?,?,?,?,?,?,?,?,?)',[id,user.id,l.owner,l.id,l.title,l.price,'Free download','',now()]);await q.query('INSERT INTO nx2_shares(file_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING',[l.file_id,user.id]);return {id,existing:false};});return send({id:result.id},result.existing?200:201);
+ }
 }
