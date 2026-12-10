@@ -11,7 +11,7 @@ async function req(path, method = 'GET', data, cookie, extra = {}) { const r = a
 async function create(kind, data, cookie = A) { const r = await req('/api/records', 'POST', { kind, data }, cookie); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; }
 before(async () => { app = await start(0); base = 'http://localhost:' + app.port; });
 after(async () => await app.close());
-test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-cloud.1'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
+test('health and PWA static files', async () => { assert.equal((await req('/health')).body.status, 'ok'); assert.equal((await req('/health')).body.version, '1.0.0-connect.1'); assert.match((await req('/')).body, /NOVA-X/); assert.equal((await req('/manifest.webmanifest')).status, 200); assert.equal((await req('/server/index.js')).status, 404); });
 test('register accounts and persist authenticated cookie', async () => { for (const [name, address] of [['Alice', 'alice@example.test'], ['Bob', 'bob@example.test'], ['Cara', 'cara@example.test']]) {
     const r = await req('/api/register', 'POST', { name, email: address, username:name.toLowerCase(),phone:'+91900000000'+['Alice','Bob','Cara'].indexOf(name),dob:'2000-01-01',gender:'Prefer not to say',password:'long-password-123',confirmPassword:'long-password-123',timezone:'Asia/Kolkata' });
     assert.equal(r.status, 200, JSON.stringify(r.body));

@@ -96,3 +96,6 @@ Recovery-aware NOVA Quest, stable-cycle camera repetition counting, individual w
 
 ### Health 3
 Nutrition labels and meal planning, hydration and sleep goals, measurement trends, wellness reporting and device readiness. See [HEALTH-3.md](docs/HEALTH-3.md). No external AI key or new SQL migration. Native background recording and device connections remain pending.
+
+### Connect 1
+Responsive messaging workspace, conversation preferences, replies, edits, reactions, public channels and blocked-account controls. See [Connect 1 release notes](docs/CONNECT-1.md). End-to-end encryption is not implemented.

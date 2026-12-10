@@ -1,61 +1,51 @@
-import { findPeer } from '../../core/identity.js';
+import { findPeer, novaId } from '../../core/identity.js';
 import { assert, text, uuid, now } from '../../core/util.js';
-export async function notBlocked(db, a, b) { const q = await db.query('SELECT owner FROM nx2_blocks WHERE (owner=? AND blocked=?) OR (owner=? AND blocked=?)', [a, b, b, a]); assert(!q.rows.length, 'Interaction unavailable', 403); }
-export default async function connect(ctx) {
-    const { db, user, path, method, body, send, url } = ctx;
-    if (path === '/api/connect/messages' && method === 'GET') {
-        const address = url.searchParams.get('peer') || url.searchParams.get('email');
-        if (address) {
-            const peer = await findPeer(db,user.id,address);
-            await notBlocked(db, user.id, peer.id);
-            await db.query('UPDATE nx2_messages SET read_at=? WHERE sender=? AND recipient=? AND read_at IS NULL', [now(), peer.id, user.id]);
-            return send((await db.query('SELECT id,sender,recipient,body,created,read_at FROM nx2_messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY created DESC LIMIT 200', [user.id, peer.id, peer.id, user.id])).rows.reverse());
-        }
-        return send((await db.query("SELECT m.id,m.body,m.created,m.read_at,m.sender,m.recipient,('NX-' || UPPER(a.id)) AS sender_id,('NX-' || UPPER(b.id)) AS recipient_id,a.name AS sender_name,b.name AS recipient_name FROM nx2_messages m JOIN nx2_users a ON a.id=m.sender JOIN nx2_users b ON b.id=m.recipient WHERE m.sender=? OR m.recipient=? ORDER BY m.created DESC LIMIT 100", [user.id, user.id])).rows);
-    }
-    if (path === '/api/connect/messages' && method === 'POST') {
-        const b = await body(), u = await findPeer(db,user.id,b.identifier??b.email);
-        assert(u.id !== user.id, 'Choose another user');
-        await notBlocked(db, user.id, u.id);
-        const id = uuid();
-        await db.query('INSERT INTO nx2_messages(id,sender,recipient,body,created) VALUES(?,?,?,?,?)', [id, user.id, u.id, text(b.message, 5000), now()]);
-        return send({ id }, 201);
-    }
-    if (path === '/api/connect/block' && method === 'POST') {
-        const b = await body(), peer = await findPeer(db,user.id,b.identifier??b.email,true);
-        if (b.unblock)
-            await db.query('DELETE FROM nx2_blocks WHERE owner=? AND blocked=?', [user.id, peer.id]);
-        else
-            await db.query('INSERT INTO nx2_blocks(owner,blocked) VALUES(?,?) ON CONFLICT DO NOTHING', [user.id, peer.id]);
-        return send({ ok: true });
-    }
-    if (path === '/api/connect/groups' && method === 'GET')
-        return send((await db.query('SELECT g.*,CASE WHEN EXISTS(SELECT 1 FROM nx2_members m WHERE m.group_id=g.id AND m.member=?) THEN 1 ELSE 0 END AS joined FROM nx2_groups g ORDER BY created DESC LIMIT 200', [user.id])).rows);
-    if (path === '/api/connect/groups' && method === 'POST') {
-        const b = await body(), id = uuid();
-        await db.query('INSERT INTO nx2_groups(id,owner,title,description,created) VALUES(?,?,?,?,?)', [id, user.id, text(b.title, 120), text(b.description || '', 1000, false), now()]);
-        await db.query('INSERT INTO nx2_members(group_id,member) VALUES(?,?)', [id, user.id]);
-        return send({ id }, 201);
-    }
-    const m = path.match(/^\/api\/connect\/groups\/([\w-]+)\/(join|posts|leave)$/);
-    if (!m)
-        return;
-    const [, id, op] = m;
-    const group = (await db.query('SELECT id FROM nx2_groups WHERE id=?', [id])).rows[0];
-    assert(group, 'Group not found', 404);
-    if (op === 'join' && method === 'POST') {
-        await db.query('INSERT INTO nx2_members(group_id,member) VALUES(?,?) ON CONFLICT DO NOTHING', [id, user.id]);
-        return send({ ok: true });
-    }
-    if (op === 'leave' && method === 'POST') {
-        await db.query('DELETE FROM nx2_members WHERE group_id=? AND member=?', [id, user.id]);
-        return send({ ok: true });
-    }
-    assert((await db.query('SELECT member FROM nx2_members WHERE group_id=? AND member=?', [id, user.id])).rows.length, 'Join community first', 403);
-    if (op === 'posts' && method === 'GET')
-        return send((await db.query('SELECT p.*,u.name FROM nx2_posts p JOIN nx2_users u ON u.id=p.author WHERE p.group_id=? ORDER BY created DESC LIMIT 200', [id])).rows.reverse());
-    if (op === 'posts' && method === 'POST') {
-        await db.query('INSERT INTO nx2_posts(id,group_id,author,body,created) VALUES(?,?,?,?,?)', [uuid(), id, user.id, text((await body()).message, 5000), now()]);
-        return send({ ok: true });
-    }
+export async function notBlocked(db,a,b){const q=await db.query('SELECT owner FROM nx2_blocks WHERE (owner=? AND blocked=?) OR (owner=? AND blocked=?)',[a,b,b,a]);assert(!q.rows.length,'Interaction unavailable',403);}
+const pair='((sender=? AND recipient=?) OR (sender=? AND recipient=?))';
+const args=(a,b)=>[a,b,b,a];
+const reactions=['👍','❤️','😂','😮','😢','🙏'];
+async function ownedMessage(db,id,user){const m=(await db.query('SELECT * FROM nx2_messages WHERE id=? AND (sender=? OR recipient=?)',[id,user,user])).rows[0];assert(m,'Message not found',404);await notBlocked(db,m.sender,m.recipient);return m;}
+export default async function connect(ctx){
+ const {db,user,path,method,body,send,url}=ctx;const owner=user.id;
+ if(path==='/api/connect/conversations'&&method==='GET'){
+  const r=await db.query(`WITH ranked AS (SELECT m.*,CASE WHEN sender=? THEN recipient ELSE sender END AS peer,ROW_NUMBER() OVER (PARTITION BY CASE WHEN sender=? THEN recipient ELSE sender END ORDER BY created DESC,id DESC) AS rn FROM nx2_messages m WHERE sender=? OR recipient=?) SELECT r.id,r.body,r.removed,r.created,r.sender,u.name,u.username,r.peer,COALESCE(p.pinned,0) AS pinned,COALESCE(p.archived,0) AS archived,(SELECT COUNT(*) FROM nx2_messages x WHERE x.sender=r.peer AND x.recipient=? AND x.read_at IS NULL AND x.removed=0) AS unread FROM ranked r JOIN nx2_users u ON u.id=r.peer LEFT JOIN nx2_chat_prefs p ON p.owner=? AND p.peer=r.peer WHERE r.rn=1 AND NOT EXISTS(SELECT 1 FROM nx2_blocks b WHERE (b.owner=? AND b.blocked=r.peer) OR (b.owner=r.peer AND b.blocked=?)) ORDER BY COALESCE(p.pinned,0) DESC,r.created DESC,r.id DESC LIMIT 500`,[owner,owner,owner,owner,owner,owner,owner,owner]);
+  return send(r.rows.map(x=>({...x,peer:novaId(x.peer),unread:Number(x.unread)})));
+ }
+ if(path==='/api/connect/preferences'&&method==='POST'){
+  const b=await body(),peer=await findPeer(db,owner,b.identifier);assert(peer.id!==owner,'Choose another account');assert(typeof b.pinned==='boolean'&&typeof b.archived==='boolean','Invalid preferences');
+  await db.query('INSERT INTO nx2_chat_prefs(owner,peer,pinned,archived) VALUES(?,?,?,?) ON CONFLICT(owner,peer) DO UPDATE SET pinned=excluded.pinned,archived=excluded.archived',[owner,peer.id,+b.pinned,+b.archived]);return send({ok:true});
+ }
+ if(path==='/api/connect/messages'&&method==='GET'){
+  const address=url.searchParams.get('peer')||url.searchParams.get('email');
+  if(address){const peer=await findPeer(db,owner,address);await notBlocked(db,owner,peer.id);const before=url.searchParams.get('before'),search=(url.searchParams.get('q')||'').trim().slice(0,200);let where=pair,params=args(owner,peer.id);
+   if(before){const cursor=(await db.query('SELECT id,created FROM nx2_messages WHERE id=? AND '+pair,[before,...params])).rows[0];assert(cursor,'Invalid history cursor');where+=' AND (created<? OR (created=? AND id<?))';params.push(cursor.created,cursor.created,cursor.id);}
+   if(search){where+=' AND removed=0 AND POSITION_PLACEHOLDER';where=where.replace('POSITION_PLACEHOLDER',db.dialect==='postgres'?'strpos(lower(body),lower(?))>0':'instr(lower(body),lower(?))>0');params.push(search);}
+   if(!before&&!search)await db.query('UPDATE nx2_messages SET read_at=? WHERE sender=? AND recipient=? AND read_at IS NULL',[now(),peer.id,owner]);
+   const rows=(await db.query('SELECT id,sender,recipient,body,created,read_at,reply_to,edited,removed FROM nx2_messages WHERE '+where+' ORDER BY created DESC,id DESC LIMIT 200',params)).rows.reverse();
+   if(rows.length){const rr=(await db.query('SELECT message,owner,reaction FROM nx2_reactions WHERE message IN ('+rows.map(()=>'?').join(',')+')',rows.map(x=>x.id))).rows;for(const m of rows)m.reactions=rr.filter(r=>r.message===m.id).map(r=>({reaction:r.reaction,mine:r.owner===owner}));}
+   return send(rows);
+  }
+  return send((await db.query("SELECT m.id,m.body,m.created,m.read_at,m.sender,m.recipient,('NX-' || UPPER(a.id)) AS sender_id,('NX-' || UPPER(b.id)) AS recipient_id,a.name AS sender_name,b.name AS recipient_name FROM nx2_messages m JOIN nx2_users a ON a.id=m.sender JOIN nx2_users b ON b.id=m.recipient WHERE (m.sender=? OR m.recipient=?) AND NOT EXISTS(SELECT 1 FROM nx2_blocks x WHERE (x.owner=m.sender AND x.blocked=m.recipient) OR (x.owner=m.recipient AND x.blocked=m.sender)) ORDER BY m.created DESC LIMIT 100",[owner,owner])).rows);
+ }
+ if(path==='/api/connect/messages'&&method==='POST'){
+  const b=await body(),u=await findPeer(db,owner,b.identifier??b.email);assert(u.id!==owner,'Choose another user');const message=text(b.message,5000),client=b.clientId??null;assert(client===null||typeof client==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(client),'Invalid message identifier');
+  const result=await db.transaction(async tx=>{await notBlocked(tx,owner,u.id);if(b.replyTo){const reply=(await tx.query('SELECT id FROM nx2_messages WHERE id=? AND removed=0 AND '+pair,[b.replyTo,...args(owner,u.id)])).rows[0];assert(reply,'Reply target not found',404);}
+   const id=uuid();const inserted=await tx.query('INSERT INTO nx2_messages(id,sender,recipient,body,created,reply_to,client_id) VALUES(?,?,?,?,?,?,?) ON CONFLICT(sender,client_id) DO NOTHING RETURNING id',[id,owner,u.id,message,now(),b.replyTo||null,client]);if(inserted.rows.length)return {id,created:true};const old=(await tx.query('SELECT id,recipient,body,reply_to FROM nx2_messages WHERE sender=? AND client_id=?',[owner,client])).rows[0];assert(old&&old.recipient===u.id&&old.body===message&&(old.reply_to||null)===(b.replyTo||null),'Message identifier already used',409);return {id:old.id,created:false};});return send({id:result.id},result.created?201:200);
+ }
+ const msg=path.match(/^\/api\/connect\/messages\/([\w-]+)(\/reaction)?$/);
+ if(msg&&['POST','PATCH','DELETE'].includes(method)){const [,id,reaction]=msg;const b=method==='DELETE'?{}:await body();if(reaction&&method==='POST'){await db.transaction(async tx=>{const m=await ownedMessage(tx,id,owner);assert(!m.removed,'Message removed',409);assert(b.reaction===''||reactions.includes(b.reaction),'Invalid reaction');if(b.reaction)await tx.query('INSERT INTO nx2_reactions(message,owner,reaction) VALUES(?,?,?) ON CONFLICT(message,owner) DO UPDATE SET reaction=excluded.reaction',[id,owner,b.reaction]);else await tx.query('DELETE FROM nx2_reactions WHERE message=? AND owner=?',[id,owner]);});return send({ok:true});}
+  if(!reaction&&['PATCH','DELETE'].includes(method)){await db.transaction(async tx=>{const m=await ownedMessage(tx,id,owner);assert(m.sender===owner,'Only sender can change message',403);assert(!m.removed,'Message removed',409);if(method==='PATCH'){const r=await tx.query('UPDATE nx2_messages SET body=?,edited=? WHERE id=? AND removed=0',[text(b.message,5000),now(),id]);assert(r.count,'Message removed',409);}else{await tx.query('UPDATE nx2_messages SET body=?,removed=1,edited=? WHERE id=?',['',now(),id]);await tx.query('DELETE FROM nx2_reactions WHERE message=?',[id]);}});return send({ok:true});}
+ }
+ if(path==='/api/connect/block'&&method==='GET')return send((await db.query('SELECT u.id,u.name,u.username FROM nx2_blocks b JOIN nx2_users u ON u.id=b.blocked WHERE b.owner=? ORDER BY u.name',[owner])).rows.map(x=>({name:x.name,username:x.username,identifier:novaId(x.id)})));
+ if(path==='/api/connect/block'&&method==='POST'){const b=await body(),peer=await findPeer(db,owner,b.identifier??b.email,true);assert(peer.id!==owner,'Cannot block yourself');if(b.unblock)await db.query('DELETE FROM nx2_blocks WHERE owner=? AND blocked=?',[owner,peer.id]);else await db.query('INSERT INTO nx2_blocks(owner,blocked) VALUES(?,?) ON CONFLICT DO NOTHING',[owner,peer.id]);return send({ok:true});}
+ if(path==='/api/connect/groups'&&method==='GET')return send((await db.query('SELECT g.*,CASE WHEN EXISTS(SELECT 1 FROM nx2_members m WHERE m.group_id=g.id AND m.member=?) THEN 1 ELSE 0 END AS joined,(SELECT COUNT(*) FROM nx2_members m WHERE m.group_id=g.id) AS members FROM nx2_groups g ORDER BY created DESC LIMIT 200',[owner])).rows);
+ if(path==='/api/connect/groups'&&method==='POST'){const b=await body(),id=uuid(),kind=b.kind||'Community';assert(['Community','Channel'].includes(kind),'Invalid community type');await db.transaction(async tx=>{await tx.query('INSERT INTO nx2_groups(id,owner,title,description,created,kind) VALUES(?,?,?,?,?,?)',[id,owner,text(b.title,120),text(b.description||'',1000,false),now(),kind]);await tx.query('INSERT INTO nx2_members(group_id,member) VALUES(?,?)',[id,owner]);});return send({id},201);}
+ const g=path.match(/^\/api\/connect\/groups\/([\w-]+)\/(join|posts|leave)(?:\/([\w-]+))?$/);if(!g)return;
+ const [,id,op,post]=g,group=(await db.query('SELECT * FROM nx2_groups WHERE id=?',[id])).rows[0];assert(group,'Group not found',404);
+ if(op==='join'&&method==='POST'){await db.query('INSERT INTO nx2_members(group_id,member) VALUES(?,?) ON CONFLICT DO NOTHING',[id,owner]);return send({ok:true});}
+ if(op==='leave'&&method==='POST'){assert(group.owner!==owner,'Community owners cannot leave',409);await db.query('DELETE FROM nx2_members WHERE group_id=? AND member=?',[id,owner]);return send({ok:true});}
+ assert((await db.query('SELECT member FROM nx2_members WHERE group_id=? AND member=?',[id,owner])).rows.length,'Join community first',403);
+ if(op==='posts'&&method==='GET'&&!post)return send((await db.query('SELECT p.*,u.name FROM nx2_posts p JOIN nx2_users u ON u.id=p.author WHERE p.group_id=? AND NOT EXISTS(SELECT 1 FROM nx2_blocks b WHERE (b.owner=? AND b.blocked=p.author) OR (b.owner=p.author AND b.blocked=?)) ORDER BY p.created DESC,p.id DESC LIMIT 200',[id,owner,owner])).rows.reverse());
+ if(op==='posts'&&method==='POST'&&!post){assert(group.kind!=='Channel'||group.owner===owner,'Only channel owner can post',403);await db.query('INSERT INTO nx2_posts(id,group_id,author,body,created) VALUES(?,?,?,?,?)',[uuid(),id,owner,text((await body()).message,5000),now()]);return send({ok:true});}
+ if(op==='posts'&&method==='DELETE'&&post){const r=(await db.query('SELECT author FROM nx2_posts WHERE id=? AND group_id=?',[post,id])).rows[0];assert(r,'Post not found',404);assert(r.author===owner||group.owner===owner,'Not permitted',403);await db.query('DELETE FROM nx2_posts WHERE id=? AND group_id=?',[post,id]);return send({ok:true});}
 }
