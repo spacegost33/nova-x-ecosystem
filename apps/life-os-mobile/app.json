@@ -2,14 +2,14 @@
   "expo": {
     "name": "NOVA-X",
     "slug": "nova-x-life-os",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "scheme": "novax",
     "android": {
       "package": "com.novax.lifeos",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0B0B14"
