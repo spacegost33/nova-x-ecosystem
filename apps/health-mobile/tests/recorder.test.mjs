@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {ingest,elapsed,payload} from '../src/recorder-model.js';import {routeStats} from '../src/activity-model.js';
+const base=()=>({id:'12345678-1234-1234-1234-123456789abc',type:'Run',date:'2026-12-11',elapsed:0,runningSince:1000,newSegment:true,points:[]});const fix=(timestamp,longitude,accuracy=5)=>({timestamp,coords:{latitude:12,longitude,accuracy,altitude:0}});
+test('filter poor fixes and stale fixes',()=>{const d=ingest(base(),[fix(1000,77,90),fix(2000,77),fix(2000,77.001),fix(12000,77.0002)]);assert.equal(d.points.length,2);assert.ok(routeStats(d.points).distance>0)});
+test('pause and resume excludes gap distance',()=>{let d=ingest(base(),[fix(2000,77),fix(12000,77.0002)]);const before=routeStats(d.points).distance;d.runningSince=20000;d.newSegment=true;ingest(d,[fix(21000,78)]);assert.equal(routeStats(d.points).distance,before)});
+test('paused draft does not accept updates',()=>{let d=base();d.runningSince=0;assert.equal(ingest(d,[fix(2000,77)]).points.length,0)});
+test('payload preserves session id and computed distance',()=>{let d=ingest(base(),[fix(2000,77),fix(12000,77.0002)]);d.elapsed=elapsed(d,12000);d.runningSince=0;assert.equal(payload(d).sessionId,d.id);assert.equal(payload(d).data.source,'GPS');assert.equal(payload(d).data.distance,routeStats(d.points).distance)});
+test('reject incomplete route',()=>assert.throws(()=>payload(base())));
