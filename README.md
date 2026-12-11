@@ -1,3 +1,9 @@
+# NOVA-X — Life OS web: main baseline 1
+
+Version `1.0.0-main.1` — **release candidate**, not a claim of production verification.
+
+This is the additive update to Developer + AI 1 for the existing `spacegost33/nova-x-ecosystem` repository, not the older `spacegost33/nova-x` project. It preserves the current deployment structure and database. See [main baseline release notes](docs/MAIN-BASELINE-1.md) for scope, known limitations and promotion steps. Earlier release history follows.
+
 ## Developer + AI 1 — latest alpha
 
 Version `1.0.0-developer-ai.1`. See [release notes and limitations](docs/DEVELOPER-AI-1.md). Retains Meet 1 and adds project-linked developer workspaces and external AI conversation tools.

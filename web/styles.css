@@ -85,3 +85,12 @@ body[data-product=health] .local-tools .service-tile{border-color:color-mix(in s
 .source-editor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;min-height:350px;line-height:1.6;tab-size:4;resize:vertical;}
 .studio-layout>*{min-width:0;}
 @media(max-width:700px){.ai-conversation{max-height:52vh;}.ai-message{max-width:100%;}.source-editor{min-height:260px;}}
+
+/* Life OS stable baseline: product summaries, no specialized web operations. */
+.service-overview-hero{display:grid;gap:14px;overflow:hidden;background:linear-gradient(120deg,var(--surface),var(--bg));border:1px solid var(--line)}
+.service-overview-hero .product-icon{flex-shrink:0;width:52px;height:52px}
+.service-overview-hero h2{margin:3px 0 0;overflow-wrap:anywhere}
+.service-overview-hero .pill{justify-self:start;max-width:100%;white-space:normal}
+.service-overview-hero .row{flex-wrap:wrap}
+.service-overview-hero small{line-height:1.6}
+@media(max-width:480px){.service-overview-hero .row{align-items:flex-start}.service-overview-hero .btn{white-space:normal}.service-overview-hero .eyebrow{font-size:10px}}

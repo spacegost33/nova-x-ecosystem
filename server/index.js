@@ -14,6 +14,7 @@ import meet from './products/meet/routes.js';
 import store from './products/store/routes.js';
 import developer, { externalApi } from './products/developer/routes.js';
 import ai from './products/ai/routes.js';
+import ecosystemRoutes from './core/ecosystem.js';
 import account from './products/account/routes.js';
 import admin from './products/admin/routes.js';
 import {paymentCapabilities} from '../web/core/payment-model.js';
@@ -70,7 +71,7 @@ export async function start(port = Number(process.env.PORT || 3000)) {
                 if(path==='/api/notifications/test') rate('push-test:'+user.id,3,60000);
                 if (path === '/api/ai/chat')
                     rate('ai:' + user.id, 8, 60000);
-                for (const handler of [holidayRoutes, notificationRoutes, recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])
+                for (const handler of [ecosystemRoutes, holidayRoutes, notificationRoutes, recordsRoutes, cloud, connect, meet, store, developer, ai, account, admin])
                     if (await handler(ctx))
                         return;
                 throw new HttpError(404, 'Endpoint not found');

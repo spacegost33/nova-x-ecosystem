@@ -1,6 +1,7 @@
 import { el, box, row, card, btn, muted, modal, toast, empty, pill, progress, today, download, money, link } from './ui.js';
 const noticeCourse=()=>el('div',{class:'notice'},'One lesson per line: title | YouTube HTTPS video or playlist URL. Only supported embeds play inside NOVA Classroom. For an older manual course, adding a lesson list replaces manual counts with checked lessons.');
 export function recordEditor(ctx, kind, existing = null, preset = {}) {
+    if(ctx.openService?.(kind))return;
     const schema = ctx.schemas[kind], controls = {};
     if(kind==='lo.reminders'&&(!existing||!existing.timezone)){preset={timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...preset};if(existing)existing={...existing,timezone:preset.timezone};}
     const fieldEntries = Object.entries(schema.fields);
