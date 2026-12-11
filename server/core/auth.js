@@ -13,7 +13,8 @@ else {
 const registrationOpen = () => process.env.NODE_ENV === 'production' ? process.env.REGISTRATION_ENABLED === 'true' && mailReady() : process.env.REGISTRATION_ENABLED !== 'false';
 function cookie(req) { return (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('nova_session='))?.slice(13) || ''; }
 function setCookie(res, t, age, remember=true) { res.setHeader('Set-Cookie', `nova_session=${t}; HttpOnly; SameSite=Lax; Path=/${remember||!age?'; Max-Age='+age:''}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`); }
-export async function getUser(db, req) { const t = cookie(req); if (!t)
+function sessionToken(req) { const h=req.headers.authorization; return h===undefined ? cookie(req) : (/^Bearer ([A-Za-z0-9_-]{43})$/.exec(h)?.[1] || ''); }
+export async function getUser(db, req) { const t = sessionToken(req); if (!t)
     return null; const r = await db.query('SELECT u.* FROM nx2_sessions s JOIN nx2_users u ON u.id=s.owner WHERE s.token=? AND s.expires>?', [digest(t), now()]); return safeUser(r.rows[0]); }
 export async function authRoutes(ctx) {
     const { db, req, res, path, method, body, user, send } = ctx;
@@ -39,7 +40,9 @@ export async function authRoutes(ctx) {
     if(method==='POST'&&path==='/api/auth/send-verification'){
         assert(user,'Sign in required',401);if(!user.emailVerified)await issueMailToken(db,user,'verify');return send({ok:true});
     }
-    if(method==='POST'&&['/api/register','/api/login'].includes(path)){
+    if(method==='POST'&&['/api/register','/api/login','/api/mobile/login','/api/mobile/register'].includes(path)){
+        const mobile=path.startsWith('/api/mobile/');
+        if(mobile)assert(!req.headers.origin&&!req.headers.cookie,'Mobile authentication requires a native client without browser cookies',403);
         const b=await body(),p=b.password;assert(typeof p==='string'&&p.length>=12&&p.length<=128,'Password must contain 12–128 characters');let id;
         if(path.endsWith('register')){
             assert(registrationOpen(),'Registration is closed',403);assert(process.env.NODE_ENV!=='production'||mailReady(),'Public registration requires configured verification email',503);const address=email(b.email),f=profileFields(b),name=text(b.name,80);assert(p===b.confirmPassword,'Passwords do not match');id=uuid();
@@ -56,13 +59,13 @@ export async function authRoutes(ctx) {
         await db.query('DELETE FROM nx2_sessions WHERE expires<?',[at]);if(cookie(req))await db.query('DELETE FROM nx2_sessions WHERE token=?',[digest(cookie(req))]);
         await db.query('INSERT INTO nx2_sessions(token,owner,expires,created,device,public_id) VALUES(?,?,?,?,?,?)',[digest(t),id,new Date(Date.now()+life).toISOString(),at,device,uuid()]);
         await db.query('INSERT INTO nx2_login_activity(id,owner,device,created) VALUES(?,?,?,?)',[uuid(),id,device,at]);
-        setCookie(res,t,life/1000,remember);const u=await profileById(db,id);
+        if(!mobile)setCookie(res,t,life/1000,remember);const u=await profileById(db,id);
         if(path.endsWith('register')&&mailReady()){try{await issueMailToken(db,u,'verify');}catch{}}
-        return send({user:u});
+        return send(mobile?{user:u,token:t,expires:new Date(Date.now()+life).toISOString()}:{user:u});
     }
     if (method === 'POST' && path === '/api/logout') {
-        if (cookie(req))
-            await db.query('DELETE FROM nx2_sessions WHERE token=?', [digest(cookie(req))]);
+        if (sessionToken(req))
+            await db.query('DELETE FROM nx2_sessions WHERE token=?', [digest(sessionToken(req))]);
         setCookie(res, '', 0);
         return send({ ok: true });
     }

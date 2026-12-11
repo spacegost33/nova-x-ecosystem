@@ -115,3 +115,7 @@ Unified physical and digital catalog, category filtering, editable listings, wis
 
 ### Meet 1
 Private one-to-one meeting invitations, scheduled call rooms, audio/video mode, invitation acceptance, meeting history and revised media controls. See [Meet 1 release notes](docs/MEET-1.md) for migration and limitations. Legacy open rooms are closed during migration. Group calls, production-grade identity encryption and live device testing remain pending.
+
+## Native Life OS mobile candidate
+
+See [mobile setup and acceptance](apps/life-os-mobile/README.md) and [Mobile 1 backend notes](docs/MOBILE-1.md).
